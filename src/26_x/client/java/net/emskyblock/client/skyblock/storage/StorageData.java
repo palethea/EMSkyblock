@@ -58,9 +58,15 @@ public final class StorageData {
 		/** From the overview: true for pages that exist, false for locked or empty ones, null if not seen yet. */
 		private final @Nullable Boolean[] present = new Boolean[StorageScreens.PAGES];
 		private final ItemStack[] icons = new ItemStack[StorageScreens.PAGES];
+		private int revision;
 
 		private Profile() {
 			java.util.Arrays.fill(icons, ItemStack.EMPTY);
+		}
+
+		/** Incremented whenever a page, its presence, or its icon changes so the overlay can skip redundant relayouts. */
+		public int revision() {
+			return revision;
 		}
 
 		public @Nullable Page page(int index) {
@@ -80,6 +86,7 @@ public final class StorageData {
 		public void setPage(int index, Page page) {
 			pages[index] = page;
 			present[index] = true;
+			revision++;
 			dirty = true;
 		}
 
@@ -89,6 +96,7 @@ public final class StorageData {
 			}
 			present[index] = exists;
 			icons[index] = exists ? icon : ItemStack.EMPTY;
+			revision++;
 			dirty = true;
 		}
 	}

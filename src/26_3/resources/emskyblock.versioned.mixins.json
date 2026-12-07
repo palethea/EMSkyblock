@@ -4,6 +4,7 @@
 	"plugin": "net.emskyblock.client.debug.DevMixinPlugin",
 	"compatibilityLevel": "JAVA_21",
 	"client": [
+		"BackgroundCursorMixin",
 		"BackgroundWindowMixin"
 	],
 	"injectors": {
