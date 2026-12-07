@@ -4,9 +4,11 @@
 	"compatibilityLevel": "JAVA_21",
 	"client": [
 		"AbstractContainerScreenMixin",
+		"BackgroundMouseMixin",
 		"ContainerScreenMixin",
 		"CreateWorldScreenInvoker",
-		"CustomDataAccessor"
+		"CustomDataAccessor",
+		"HudHotbarMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
