@@ -36,7 +36,10 @@ if (!file("${versionPath}/resources/emskyblock.versioned.mixins.json").isFile())
 }
 // UI snapshots (-PemskyblockUiSnapshot=true) open the menus, screenshot them into run/<mc>-ui/screenshots and quit.
 def uiSnapshot = findProperty("emskyblockUiSnapshot")?.toString()?.toBoolean() ?: false
-def runFolder = uiSnapshot ? "run/${selectedVersion}-ui" : "run/${selectedVersion}"
+// Dev checks (-PemskyblockChecks=true) create a fresh world, check the mod against the real game and quit; the
+// log ends with "EMSkyblock checks: <passed> passed, <failed> failed".
+def devChecks = findProperty("emskyblockChecks")?.toString()?.toBoolean() ?: false
+def runFolder = devChecks ? "run/${selectedVersion}-checks" : uiSnapshot ? "run/${selectedVersion}-ui" : "run/${selectedVersion}"
 def javaVersion = 25
 def loaderVersion = "0.19.5"
 def minLoaderVersion = "0.19.3"
@@ -60,6 +63,17 @@ def devBuildMetadata = {
 def releaseBuild = findProperty("emskyblockRelease")?.toString()?.toBoolean() ?: false
 version = releaseBuild ? project.mod_version : "${project.mod_version}+${devBuildMetadata()}"
 group = project.maven_group
+
+repositories {
+	maven {
+		name = "Hypixel"
+		url = "https://repo.hypixel.net/repository/Hypixel/"
+	}
+	maven {
+		name = "Modrinth"
+		url = "https://api.modrinth.com/maven"
+	}
+}
 
 loom {
 	splitEnvironmentSourceSets()
@@ -98,6 +112,12 @@ dependencies {
 	}
 	modImplementation "net.fabricmc:fabric-loader:${loaderVersion}"
 	modImplementation "net.fabricmc.fabric-api:fabric-api:${selected.fabricApiVersion}"
+	// Hypixel's Mod API (MIT): the server tells the client where the player is. The Fabric mod is bundled, so
+	// players don't need to install it themselves; it supports every 26.x version. It's published unobfuscated,
+	// so it needs no Loom remapping.
+	implementation "net.hypixel:mod-api:${project.hypixel_mod_api_version}"
+	implementation "maven.modrinth:hypixel-mod-api:${project.hypixel_mod_api_fabric_version}"
+	include "maven.modrinth:hypixel-mod-api:${project.hypixel_mod_api_fabric_version}"
 }
 
 processResources {
@@ -142,13 +162,23 @@ tasks.named("runClient").configure {
 	doFirst {
 		def options = file("${runFolder}/options.txt")
 		options.parentFile.mkdirs()
-		def set = ["soundCategory_master": "0.0"] + (uiSnapshot ? ["onboardAccessibility": "false"] : [:])
+		def set = ["soundCategory_master": "0.0"] + (uiSnapshot || devChecks ? ["onboardAccessibility": "false"] : [:])
 		def lines = options.isFile() ? options.readLines().findAll { line -> !set.keySet().any { line.startsWith(it + ":") } } : []
 		options.text = (lines + set.collect { "${it.key}:${it.value}" }).join("\n") + "\n"
 	}
-	if (uiSnapshot) {
+	if (uiSnapshot || devChecks) {
 		// In the background: the window stays hidden and never takes focus.
-		jvmArgs "-Demskyblock.backgroundLaunch=true", "-Dfabric.noGui=true", "-Demskyblock.uiSnapshot=true"
+		jvmArgs "-Demskyblock.backgroundLaunch=true", "-Dfabric.noGui=true"
+	}
+	if (uiSnapshot) {
+		jvmArgs "-Demskyblock.uiSnapshot=true"
+	}
+	if (devChecks) {
+		// A fresh world every time, on a pretend Hub.
+		doFirst {
+			delete file("${runFolder}/saves")
+		}
+		jvmArgs "-Demskyblock.checks=true", "-Demskyblock.fakeIsland=hub"
 	}
 }
 

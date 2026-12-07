@@ -15,6 +15,8 @@ Requirements: [Fabric Loader](https://fabricmc.net/) 0.19.3 or newer, [Fabric AP
 - Press **Right Shift** (change it under Options → Controls → Key Binds → EMSkyblock, or in the settings' Keybinds page).
 - Or type `/emskyblock` (short: `/emsb`).
 
+`/emsb info` shows where EMSkyblock thinks you are: SkyBlock or not, the island, area, purse and bits.
+
 ## Building
 
 Build with Java 25:
@@ -24,6 +26,8 @@ Build with Java 25:
 ```
 
 This writes `build/libs/EMSkyblock-26.3.jar`. Use `-PmcVersion=26.2` for the 26.2 jar.
+
+Dev checks: `./gradlew runClient -PmcVersion=26.3 -PemskyblockChecks=true` creates a test world in the background, checks the mod against the real game and quits. The log ends with `EMSkyblock checks: <passed> passed, <failed> failed`. `-PemskyblockUiSnapshot=true` screenshots the menus into `run/<mc>-ui/screenshots` instead.
 
 ## License
 
