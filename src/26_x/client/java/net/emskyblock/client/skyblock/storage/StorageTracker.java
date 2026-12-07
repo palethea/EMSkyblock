@@ -63,6 +63,9 @@ public final class StorageTracker {
 
 	/** Call every client tick. */
 	public static void tick(Minecraft client) {
+		if (VersionedScreens.screen(client) == null) {
+			StorageOverlay.clearNormalViewOverride();
+		}
 		ContainerScreen screen = storageScreen(client);
 		if (screen == null) {
 			StorageData.flush(client);

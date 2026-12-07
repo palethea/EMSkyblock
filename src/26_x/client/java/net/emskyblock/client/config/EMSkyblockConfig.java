@@ -15,6 +15,7 @@ import net.emskyblock.client.gui.ui.UiCodeFont;
 import net.emskyblock.client.gui.ui.UiFontFamily;
 import net.emskyblock.client.gui.ui.UiMotion;
 import net.emskyblock.client.skyblock.item.RarityHighlight;
+import net.emskyblock.client.skyblock.storage.StorageOverlay;
 import net.emskyblock.client.util.AtomicFiles;
 import net.fabricmc.loader.api.FabricLoader;
 import org.jspecify.annotations.Nullable;
@@ -77,6 +78,8 @@ public final class EMSkyblockConfig {
 	private Boolean storageOverlay = Boolean.TRUE;
 	/** Columns of pages in the storage overlay; 0 fits as many as the window allows, up to three. */
 	private Integer storageColumns = 0;
+	/** Placement and size of the player inventory and page jump bar inside the storage overlay. */
+	private String storageLayout = StorageOverlay.InventoryLayout.CENTERED_LARGE.name();
 
 	/** A HUD element's saved position, size and background opacity; any part may be missing. */
 	public record HudLayoutEntry(@Nullable Integer x, @Nullable Integer y, @Nullable Integer scale, @Nullable Integer opacity) {
@@ -423,9 +426,19 @@ public final class EMSkyblockConfig {
 		save();
 	}
 
+	public StorageOverlay.InventoryLayout storageLayout() {
+		return StorageOverlay.InventoryLayout.byName(storageLayout);
+	}
+
+	public void setStorageLayout(StorageOverlay.InventoryLayout layout) {
+		storageLayout = (layout == null ? StorageOverlay.InventoryLayout.CENTERED_LARGE : layout).name();
+		save();
+	}
+
 	public void resetStorage() {
 		storageOverlay = Boolean.TRUE;
 		storageColumns = 0;
+		storageLayout = StorageOverlay.InventoryLayout.CENTERED_LARGE.name();
 		save();
 	}
 

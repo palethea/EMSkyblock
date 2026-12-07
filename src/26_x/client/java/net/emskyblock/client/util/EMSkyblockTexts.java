@@ -89,9 +89,12 @@ public final class EMSkyblockTexts {
 	public static final String STORAGE_BACKPACKS = "emskyblock.storage.backpacks";
 	public static final String STORAGE_PAGE_ENDER_CHEST = "emskyblock.storage.page.ender_chest";
 	public static final String STORAGE_PAGE_BACKPACK = "emskyblock.storage.page.backpack";
+	public static final String STORAGE_NORMAL_VIEW = "emskyblock.storage.normal_view";
+	public static final String STORAGE_OVERLAY_VIEW = "emskyblock.storage.overlay_view";
 	public static final String FEATURE_STORAGE = "emskyblock.feature.storage";
 	public static final String FEATURE_STORAGE_DESC = "emskyblock.feature.storage.desc";
 	public static final String OPTION_STORAGE_COLUMNS = "emskyblock.option.storage.columns";
+	public static final String OPTION_STORAGE_LAYOUT = "emskyblock.option.storage.layout";
 	public static final String FEATURE_RARITY = "emskyblock.feature.rarity";
 	public static final String FEATURE_RARITY_DESC = "emskyblock.feature.rarity.desc";
 	public static final String OPTION_RARITY_STYLE = "emskyblock.option.rarity.style";

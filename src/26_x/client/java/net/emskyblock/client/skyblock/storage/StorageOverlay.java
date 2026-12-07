@@ -2,6 +2,7 @@ package net.emskyblock.client.skyblock.storage;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -24,11 +25,14 @@ import net.emskyblock.client.mixin.GuiGraphicsAccessor;
 import net.emskyblock.client.skyblock.item.Rarity;
 import net.emskyblock.client.skyblock.item.RarityHighlight;
 import net.emskyblock.client.util.EMSkyblockTexts;
+import net.emskyblock.client.versioned.VersionedFabric;
 import net.emskyblock.client.versioned.VersionedTextures;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.input.CharacterEvent;
@@ -67,11 +71,35 @@ import org.jspecify.annotations.Nullable;
  * between pages doesn't jump.
  */
 public final class StorageOverlay {
+	// ----------
+	// Inventory layout modes
+	// Description: Three user-selectable layouts controlling player inventory size/placement and where the Ender Chest/Backpacks quick-jump bar sits.
+	// ----------
+	public enum InventoryLayout {
+		CENTERED_LARGE,
+		CENTERED_COMPACT,
+		SIDE_BY_SIDE;
+
+		public String labelKey() {
+			return "emskyblock.option.storage.layout." + name().toLowerCase(Locale.ROOT);
+		}
+
+		public static InventoryLayout byName(@Nullable String name) {
+			for (InventoryLayout value : values()) {
+				if (value.name().equals(name)) {
+					return value;
+				}
+			}
+			return CENTERED_LARGE;
+		}
+	}
+
 	private static final int SLOT = 18;
 	private static final int GRID_COLUMNS = 9;
 	private static final int GRID_WIDTH = SLOT * GRID_COLUMNS;
 	private static final int GRID_MAX_ROWS = 6;
 	private static final int GRID_TEXTURE_HEIGHT = SLOT * GRID_MAX_ROWS;
+	private static final int INV_GRID_HEIGHT = SLOT * 4 + 4;
 	private static final int PAGE_PADDING = 5;
 	private static final int PAGE_TITLE = 13;
 	private static final int PAGE_WIDTH = GRID_WIDTH + PAGE_PADDING * 2;
@@ -81,15 +109,26 @@ public final class StorageOverlay {
 	private static final int HEADER = 28;
 	private static final int SEARCH_WIDTH = 150;
 	private static final int SEARCH_HEIGHT = 18;
+	private static final int TOGGLE_HEIGHT = 18;
 	private static final int BOTTOM_PADDING = 8;
 	private static final int LABEL = 12;
-	private static final int BOTTOM_HEIGHT = BOTTOM_PADDING * 2 + LABEL + SLOT * 4 + 4;
+	private static final int BOTTOM_HEIGHT = BOTTOM_PADDING * 2 + LABEL + INV_GRID_HEIGHT;
 	private static final int BOTTOM_PANEL_WIDTH = GRID_WIDTH + BOTTOM_PADDING * 2;
+	private static final int RAIL_COLUMNS = 3;
+	private static final int RAIL_PADDING = 7;
+	private static final int RAIL_WIDTH = SLOT * RAIL_COLUMNS + RAIL_PADDING * 2;
+	private static final int RAIL_SECTION_GAP = 6;
+	private static final int RAIL_HEIGHT = RAIL_PADDING * 2 + LABEL * 2 + SLOT * 9 + RAIL_SECTION_GAP;
+	private static final float CENTERED_LARGE_SCALE = 1.3F;
+	private static final float SIDE_BY_SIDE_SCALE = 1.25F;
 	private static final int FADE = 8;
 	private static final int HIDDEN = -10000;
 	private static final int DIM_OVERLAY_COLOR = 0xA0101413;
 	/** Opening pages faster than this would send Hypixel commands it ignores. */
 	private static final long OPEN_COOLDOWN_MILLIS = 300L;
+
+	private static final String EMUTILS_SEARCH_BOX_CLASS = "net.emutils.client.emutils.inventory.InventorySearch$SearchBox";
+	private static final String EMUTILS_SEARCH_CLASS = "net.emutils.client.emutils.inventory.InventorySearch";
 
 	private static final Object TEXT_OWNER = new Object();
 	private static final UiAnim ANIM = new UiAnim();
@@ -106,9 +145,27 @@ public final class StorageOverlay {
 	private static final Component INVENTORY_TEXT = Component.translatable(EMSkyblockTexts.STORAGE_INVENTORY);
 	private static final Component ENDER_CHEST_TEXT = Component.translatable(EMSkyblockTexts.STORAGE_ENDER_CHEST);
 	private static final Component BACKPACKS_TEXT = Component.translatable(EMSkyblockTexts.STORAGE_BACKPACKS);
+	private static final Component NORMAL_VIEW_TEXT = Component.translatable(EMSkyblockTexts.STORAGE_NORMAL_VIEW);
+	private static final Component OVERLAY_VIEW_TEXT = Component.translatable(EMSkyblockTexts.STORAGE_OVERLAY_VIEW);
 	private static final Component[] PAGE_NAMES = createPageNames();
 	private static @Nullable ItemStack enderChestIcon;
 	private static @Nullable ItemStack chestIcon;
+
+	// ----------
+	// Normal/Storage view toggle and vanilla slot restoration
+	// Description: Lets players temporarily switch to the vanilla chest screen and back, saving original ChestMenu slot coordinates so Normal view stays pixel-exact.
+	// ----------
+	private static boolean normalViewOverride;
+	private static final Map<ChestMenu, int[]> ORIGINAL_SLOTS = new WeakHashMap<>();
+
+	// ----------
+	// EMUtils InventorySearch suppression
+	// Description: Detaches EMUtils's duplicate container search bar while the Storage Overlay is active so only Search storage appears and Ctrl+F only focuses one box.
+	// ----------
+	private static boolean emutilsLookupDone;
+	private static @Nullable Method emutilsDetachMethod;
+	private static @Nullable ContainerScreen suppressedSearchScreen;
+	private static int suppressedWidgetsSize = -1;
 
 	// ----------
 	// Cached page metadata and static item render states
@@ -137,10 +194,12 @@ public final class StorageOverlay {
 	private static int layoutScreenW = -1;
 	private static int layoutScreenH = -1;
 	private static int layoutColumns = -1;
+	private static @Nullable InventoryLayout layoutMode;
 	private static int layoutCurrent = Integer.MIN_VALUE;
 	private static int layoutCurrentRows = -1;
 	private static StorageData.@Nullable Profile layoutProfile;
 	private static int layoutProfileRevision = -1;
+	private static int layoutTextVersion = -1;
 
 	private static int lastCurrentPage = -1;
 	private static long lastOpenMillis;
@@ -158,9 +217,11 @@ public final class StorageOverlay {
 	/** Everything's position for one frame. */
 	private record Layout(
 		int panelX, int panelY, int panelWidth, int panelHeight,
-		int searchX, int searchY,
-		int navX, int navY, boolean nav,
-		int inventoryX, int inventoryY,
+		int toggleX, int toggleY, int toggleWidth,
+		int searchX, int searchY, int searchWidth,
+		int navX, int navY, int navWidth, int navHeight, int navGridX, int navCols, boolean nav,
+		int inventoryX, int inventoryY, int inventoryWidth, int inventoryHeight,
+		int invGridX, int invGridY, float invScale,
 		ScreenRectangle scrollScissor,
 		List<PageBox> pages, int contentHeight, int currentPage
 	) {
@@ -349,24 +410,187 @@ public final class StorageOverlay {
 		return names;
 	}
 
-	/** Whether the overlay replaces this screen: it's a storage screen in SkyBlock and the feature is on. */
-	public static boolean active(Object screen) {
+	/** Whether this screen is a SkyBlock storage screen eligible for the overlay while the feature is enabled. */
+	private static boolean eligible(Object screen) {
 		return screen instanceof ContainerScreen container
 			&& EMSkyblockClient.config() != null
 			&& EMSkyblockClient.config().storageOverlay()
 			&& StorageTracker.storageScreen(Minecraft.getInstance()) == container;
 	}
 
+	/** Whether the overlay replaces this screen: it's a storage screen in SkyBlock, enabled, and not toggled to Normal view. */
+	public static boolean active(Object screen) {
+		return !normalViewOverride && eligible(screen);
+	}
+
+	/** Whether this vanilla storage screen should show the "Storage view" button to jump back into the overlay. */
+	public static boolean canShowNormalToggle(Object screen) {
+		return normalViewOverride && eligible(screen);
+	}
+
+	/** Resets the temporary Normal view override once the player closes out of all menus. */
+	static void clearNormalViewOverride() {
+		normalViewOverride = false;
+	}
+
 	private static ChestMenu menu(ContainerScreen screen) {
 		return screen.getMenu();
 	}
 
+	// ---- external search suppression ------------------------------------------------------------
+
+	/** Removes EMUtils's container search box while the storage overlay is active so there is only one search field. */
+	public static void suppressExternalSearch(ContainerScreen screen) {
+		List<AbstractWidget> widgets = VersionedFabric.screenWidgets(screen);
+		int size = widgets.size();
+		if (suppressedSearchScreen == screen && suppressedWidgetsSize == size) {
+			return;
+		}
+		boolean removed = false;
+		for (int i = widgets.size() - 1; i >= 0; i--) {
+			AbstractWidget widget = widgets.get(i);
+			if (widget.getClass().getName().equals(EMUTILS_SEARCH_BOX_CLASS)) {
+				if (screen.getFocused() == widget) {
+					screen.setFocused(null);
+				}
+				widgets.remove(i);
+				removed = true;
+			}
+		}
+		if (removed) {
+			detachEmutilsSearch();
+		}
+		suppressedSearchScreen = screen;
+		suppressedWidgetsSize = widgets.size();
+	}
+
+	private static void detachEmutilsSearch() {
+		if (!emutilsLookupDone) {
+			emutilsLookupDone = true;
+			if (FabricLoader.getInstance().isModLoaded("emutils")) {
+				try {
+					emutilsDetachMethod = Class.forName(EMUTILS_SEARCH_CLASS).getMethod("detach");
+				} catch (ReflectiveOperationException ignored) {
+					emutilsDetachMethod = null;
+				}
+			}
+		}
+		if (emutilsDetachMethod != null) {
+			try {
+				emutilsDetachMethod.invoke(null);
+			} catch (ReflectiveOperationException ignored) {
+				// Nothing more to do; the widget itself was already removed.
+			}
+		}
+	}
+
+	// ---- view toggle ----------------------------------------------------------------------------
+
+	private static void switchToNormalView(ContainerScreen screen) {
+		normalViewOverride = true;
+		SEARCH.setFocused(false);
+		suppressedSearchScreen = null;
+		suppressedWidgetsSize = -1;
+		restoreOriginalSlots(menu(screen));
+		screen.init(screen.width, screen.height);
+	}
+
+	private static void switchToStorageView(ContainerScreen screen) {
+		normalViewOverride = false;
+		layout = null;
+		suppressedSearchScreen = null;
+		suppressedWidgetsSize = -1;
+		screen.init(screen.width, screen.height);
+	}
+
+	private static void snapshotOriginalSlots(ChestMenu menu) {
+		if (ORIGINAL_SLOTS.containsKey(menu)) {
+			return;
+		}
+		int count = menu.slots.size();
+		int[] coords = new int[count * 2];
+		for (int i = 0; i < count; i++) {
+			Slot slot = menu.slots.get(i);
+			coords[i * 2] = slot.x;
+			coords[i * 2 + 1] = slot.y;
+		}
+		ORIGINAL_SLOTS.put(menu, coords);
+	}
+
+	private static void restoreOriginalSlots(ChestMenu menu) {
+		int[] coords = ORIGINAL_SLOTS.get(menu);
+		if (coords == null) {
+			return;
+		}
+		int count = Math.min(menu.slots.size(), coords.length / 2);
+		for (int i = 0; i < count; i++) {
+			Slot slot = menu.slots.get(i);
+			slot.x = coords[i * 2];
+			slot.y = coords[i * 2 + 1];
+		}
+	}
+
+	private static int normalToggleWidth(Font font) {
+		return UiText.width(font, OVERLAY_VIEW_TEXT, UiText.Size.SMALL) + 14;
+	}
+
+	private static int normalToggleX(ContainerScreen screen, int leftPos, int imageWidth, int width) {
+		int rightX = leftPos + imageWidth + GAP;
+		if (rightX + width <= screen.width - 4) {
+			return rightX;
+		}
+		return Math.max(4, leftPos - width - GAP);
+	}
+
+	/** Draws the "Storage view" button next to the vanilla chest while toggled into Normal view. */
+	public static void renderNormalViewToggle(ContainerScreen screen, GuiGraphicsExtractor context, int leftPos, int topPos, int imageWidth, int mouseX, int mouseY) {
+		Font font = Minecraft.getInstance().font;
+		UiTheme theme = UiTheme.current();
+		UiOpacity.reset();
+		int width = normalToggleWidth(font);
+		int x = normalToggleX(screen, leftPos, imageWidth, width);
+		int y = topPos;
+		boolean hover = contains(mouseX, mouseY, x, y, width, TOGGLE_HEIGHT);
+		context.nextStratum();
+		UiShapes.shadow(context, x, y, width, TOGGLE_HEIGHT, 9, 8, theme.shadow());
+		UiShapes.borderedRect(context, x, y, width, TOGGLE_HEIGHT, 9, hover ? theme.surfaceHover() : theme.panel(), hover ? theme.accent() : theme.border());
+		UiText.drawCentered(context, font, OVERLAY_VIEW_TEXT, UiText.Size.SMALL, x + 7, y + TOGGLE_HEIGHT / 2, theme.text());
+	}
+
+	/** Whether the cursor is over the Normal view's "Storage view" button. */
+	public static boolean onNormalViewToggle(ContainerScreen screen, int leftPos, int topPos, int imageWidth, double mouseX, double mouseY) {
+		Font font = Minecraft.getInstance().font;
+		int width = normalToggleWidth(font);
+		int x = normalToggleX(screen, leftPos, imageWidth, width);
+		return contains(mouseX, mouseY, x, topPos, width, TOGGLE_HEIGHT);
+	}
+
+	/** Handles clicking the "Storage view" button while in Normal view. */
+	public static boolean mouseClickedNormalView(ContainerScreen screen, int leftPos, int topPos, int imageWidth, MouseButtonEvent click) {
+		if (click.button() != InputConstants.MOUSE_BUTTON_LEFT) {
+			return false;
+		}
+		if (onNormalViewToggle(screen, leftPos, topPos, imageWidth, click.x(), click.y())) {
+			switchToStorageView(screen);
+			return true;
+		}
+		return false;
+	}
+
 	// ---- layout ---------------------------------------------------------------------------------
 
-	private static int columns(int screenWidth) {
+	private static int columns(int availableWidth) {
 		int chosen = EMSkyblockClient.config().storageColumns();
-		int fit = Math.max(1, (screenWidth - MARGIN * 2 - PANEL_PADDING * 2 - UiScrollArea.GUTTER + GAP) / (PAGE_WIDTH + GAP));
+		int fit = Math.max(1, (availableWidth - PANEL_PADDING * 2 - UiScrollArea.GUTTER + GAP) / (PAGE_WIDTH + GAP));
 		return Math.clamp(chosen > 0 ? Math.min(chosen, fit) : Math.min(3, fit), 1, 4);
+	}
+
+	private static int inventoryPanelWidth(float scale) {
+		return Math.round(GRID_WIDTH * scale) + BOTTOM_PADDING * 2;
+	}
+
+	private static int inventoryPanelHeight(float scale) {
+		return BOTTOM_PADDING * 2 + LABEL + Math.round(INV_GRID_HEIGHT * scale);
 	}
 
 	/** Lays everything out for this screen and puts the chest's slots where they're drawn. */
@@ -382,29 +606,172 @@ public final class StorageOverlay {
 		int current = kind.page();
 		ChestMenu menu = menu(screen);
 		int currentRows = current >= 0 ? StorageTracker.pageRows(menu) : 0;
-		int columns = columns(screen.width);
+		InventoryLayout mode = EMSkyblockClient.config().storageLayout();
+		int chosenCols = EMSkyblockClient.config().storageColumns();
 		int revision = profile == null ? 0 : profile.revision();
+		int textVersion = UiText.layoutVersion();
 
 		Layout existing = layout;
 		if (existing != null
 			&& screen.width == layoutScreenW
 			&& screen.height == layoutScreenH
-			&& columns == layoutColumns
+			&& chosenCols == layoutColumns
+			&& mode == layoutMode
 			&& current == layoutCurrent
 			&& currentRows == layoutCurrentRows
 			&& profile == layoutProfile
-			&& revision == layoutProfileRevision) {
+			&& revision == layoutProfileRevision
+			&& textVersion == layoutTextVersion) {
 			return existing;
 		}
 
-		int innerWidth = columns * PAGE_WIDTH + (columns - 1) * GAP + UiScrollArea.GUTTER;
-		int panelWidth = innerWidth + PANEL_PADDING * 2;
-		int panelHeight = Math.max(HEADER + SLOT * 2, screen.height - MARGIN * 2 - BOTTOM_HEIGHT - GAP);
-		int panelX = (screen.width - panelWidth) / 2;
+		int panelX;
 		int panelY = MARGIN;
-		int bottomY = panelY + panelHeight + GAP;
-		boolean nav = panelWidth >= BOTTOM_PANEL_WIDTH * 2 + GAP;
-		int inventoryX = nav ? panelX + panelWidth - BOTTOM_PANEL_WIDTH : (screen.width - BOTTOM_PANEL_WIDTH) / 2;
+		int panelWidth;
+		int panelHeight;
+		int columns;
+		float invScale;
+		int invWidth;
+		int invHeight;
+		int invX;
+		int invY;
+		boolean nav;
+		int navX = 0;
+		int navY = 0;
+		int navWidth = 0;
+		int navHeight = 0;
+		int navGridX = 0;
+		int navCols = GRID_COLUMNS;
+
+		int usableWidth = screen.width - MARGIN * 2;
+		int usableHeight = screen.height - MARGIN * 2;
+		int minPanelWidth = PAGE_WIDTH + PANEL_PADDING * 2 + UiScrollArea.GUTTER;
+
+		if (mode == InventoryLayout.SIDE_BY_SIDE) {
+			// Storage gets full height on the left; larger Inventory + Quick-Nav stack in a right-hand dock.
+			invScale = SIDE_BY_SIDE_SCALE;
+			int candidateDockW = inventoryPanelWidth(invScale);
+			if (usableWidth - GAP - candidateDockW < minPanelWidth) {
+				invScale = 1.0F;
+				candidateDockW = BOTTOM_PANEL_WIDTH;
+			}
+			boolean sideFits = usableWidth - GAP - candidateDockW >= minPanelWidth;
+			if (sideFits) {
+				int storageAvailW = usableWidth - GAP - candidateDockW;
+				columns = columns(storageAvailW);
+				int innerWidth = columns * PAGE_WIDTH + (columns - 1) * GAP + UiScrollArea.GUTTER;
+				panelWidth = innerWidth + PANEL_PADDING * 2;
+				panelHeight = Math.max(HEADER + SLOT * 2, usableHeight);
+				int totalW = panelWidth + GAP + candidateDockW;
+				panelX = (screen.width - totalW) / 2;
+
+				invWidth = candidateDockW;
+				invHeight = inventoryPanelHeight(invScale);
+				navWidth = candidateDockW;
+				navHeight = BOTTOM_HEIGHT;
+				nav = invHeight + GAP + navHeight <= usableHeight;
+				int dockHeight = nav ? invHeight + GAP + navHeight : invHeight;
+				int dockX = panelX + panelWidth + GAP;
+				int dockY = Math.max(MARGIN, (screen.height - dockHeight) / 2);
+				invX = dockX;
+				invY = dockY;
+				navX = dockX;
+				navY = invY + invHeight + GAP;
+				navGridX = navX + (navWidth - GRID_WIDTH) / 2;
+				navCols = GRID_COLUMNS;
+			} else {
+				// Fallback when the window is too narrow for side-by-side: centered compact below.
+				invScale = 1.0F;
+				columns = columns(usableWidth);
+				int innerWidth = columns * PAGE_WIDTH + (columns - 1) * GAP + UiScrollArea.GUTTER;
+				panelWidth = innerWidth + PANEL_PADDING * 2;
+				invWidth = BOTTOM_PANEL_WIDTH;
+				invHeight = BOTTOM_HEIGHT;
+				panelHeight = Math.max(HEADER + SLOT * 2, usableHeight - invHeight - GAP);
+				panelX = (screen.width - panelWidth) / 2;
+				invX = (screen.width - invWidth) / 2;
+				invY = panelY + panelHeight + GAP;
+				nav = false;
+			}
+		} else if (mode == InventoryLayout.CENTERED_COMPACT) {
+			// Crisp 1x Inventory dead center below storage, with horizontal Quick-Nav tucked directly against its left edge.
+			invScale = 1.0F;
+			invWidth = BOTTOM_PANEL_WIDTH;
+			invHeight = BOTTOM_HEIGHT;
+			columns = columns(usableWidth);
+			int innerWidth = columns * PAGE_WIDTH + (columns - 1) * GAP + UiScrollArea.GUTTER;
+			panelWidth = innerWidth + PANEL_PADDING * 2;
+			panelHeight = Math.max(HEADER + SLOT * 2, usableHeight - invHeight - GAP);
+			panelX = (screen.width - panelWidth) / 2;
+			invX = (screen.width - invWidth) / 2;
+			invY = panelY + panelHeight + GAP;
+			int candidateNavX = invX - GAP - BOTTOM_PANEL_WIDTH;
+			nav = candidateNavX >= MARGIN;
+			navX = candidateNavX;
+			navY = invY;
+			navWidth = BOTTOM_PANEL_WIDTH;
+			navHeight = BOTTOM_HEIGHT;
+			navGridX = navX + BOTTOM_PADDING;
+			navCols = GRID_COLUMNS;
+		} else {
+			// CENTERED_LARGE: scaled Inventory dead center below storage, slim 3-column Quick-Nav rail on the left.
+			invScale = CENTERED_LARGE_SCALE;
+			if (usableHeight - inventoryPanelHeight(invScale) - GAP < HEADER + SLOT * 3) {
+				invScale = 1.15F;
+			}
+			if (usableHeight - inventoryPanelHeight(invScale) - GAP < HEADER + SLOT * 3) {
+				invScale = 1.0F;
+			}
+			invWidth = inventoryPanelWidth(invScale);
+			invHeight = inventoryPanelHeight(invScale);
+			columns = columns(usableWidth);
+			int innerWidth = columns * PAGE_WIDTH + (columns - 1) * GAP + UiScrollArea.GUTTER;
+			panelWidth = innerWidth + PANEL_PADDING * 2;
+			panelHeight = Math.max(HEADER + SLOT * 2, usableHeight - invHeight - GAP);
+			panelX = (screen.width - panelWidth) / 2;
+			invX = (screen.width - invWidth) / 2;
+			invY = panelY + panelHeight + GAP;
+
+			navWidth = RAIL_WIDTH;
+			navHeight = RAIL_HEIGHT;
+			navCols = RAIL_COLUMNS;
+			if (panelX - GAP - navWidth >= MARGIN && navHeight <= usableHeight) {
+				// Storage stays centered and the slim rail tucks snugly against its left edge.
+				nav = true;
+				navX = panelX - GAP - navWidth;
+				navY = panelY;
+				navGridX = navX + RAIL_PADDING;
+			} else if (navWidth + GAP + panelWidth <= usableWidth && navHeight <= usableHeight) {
+				// Shift the pair together when side margins are tight so both remain inside the window.
+				nav = true;
+				navX = (screen.width - (navWidth + GAP + panelWidth)) / 2;
+				panelX = navX + navWidth + GAP;
+				navY = panelY;
+				navGridX = navX + RAIL_PADDING;
+			} else if (invX - GAP - BOTTOM_PANEL_WIDTH >= MARGIN) {
+				// If the window is too narrow for a side rail, tuck the horizontal quick-nav beside the centered inventory.
+				nav = true;
+				navWidth = BOTTOM_PANEL_WIDTH;
+				navHeight = BOTTOM_HEIGHT;
+				navCols = GRID_COLUMNS;
+				navX = invX - GAP - navWidth;
+				navY = invY + (invHeight - navHeight) / 2;
+				navGridX = navX + BOTTOM_PADDING;
+			} else {
+				nav = false;
+			}
+		}
+
+		// Header right-aligned controls: [Normal view] [Search storage], shrinking search gracefully in 1-column mode.
+		Font font = client.font;
+		int titleW = UiText.width(font, TITLE_TEXT, UiText.Size.BOLD) + 6;
+		int toggleW = UiText.width(font, NORMAL_VIEW_TEXT, UiText.Size.SMALL) + 14;
+		int maxControlsW = Math.max(60, panelWidth - PANEL_PADDING * 2 - titleW - GAP);
+		int searchW = Math.min(SEARCH_WIDTH, Math.max(60, maxControlsW - toggleW - GAP));
+		int searchX = panelX + panelWidth - PANEL_PADDING - searchW;
+		int searchY = panelY + (HEADER - SEARCH_HEIGHT) / 2;
+		int toggleX = searchX - GAP - toggleW;
+		int toggleY = panelY + (HEADER - TOGGLE_HEIGHT) / 2;
 
 		// The pages that exist, in order, with the open one always among them.
 		List<PageBox> boxes = new ArrayList<>();
@@ -439,28 +806,35 @@ public final class StorageOverlay {
 			}
 		}
 		int contentHeight = y + rowHeight + FADE / 2;
+		int innerWidth = panelWidth - PANEL_PADDING * 2;
 		int scrollX = panelX + PANEL_PADDING;
 		int scrollY = panelY + HEADER;
 		int scrollHeight = panelHeight - HEADER - PANEL_PADDING / 2;
+		int invGridX = invX + BOTTOM_PADDING;
+		int invGridY = invY + BOTTOM_PADDING + LABEL;
 
 		SCROLL.setBounds(scrollX, scrollY, innerWidth, scrollHeight);
 		SCROLL.setContentHeight(contentHeight);
 		Layout next = new Layout(
 			panelX, panelY, panelWidth, panelHeight,
-			panelX + panelWidth - PANEL_PADDING - SEARCH_WIDTH, panelY + (HEADER - SEARCH_HEIGHT) / 2,
-			panelX, bottomY, nav,
-			inventoryX, bottomY,
+			toggleX, toggleY, toggleW,
+			searchX, searchY, searchW,
+			navX, navY, navWidth, navHeight, navGridX, navCols, nav,
+			invX, invY, invWidth, invHeight,
+			invGridX, invGridY, invScale,
 			new ScreenRectangle(scrollX, scrollY, innerWidth, scrollHeight),
 			List.copyOf(boxes), contentHeight, current
 		);
 		layout = next;
 		layoutScreenW = screen.width;
 		layoutScreenH = screen.height;
-		layoutColumns = columns;
+		layoutColumns = chosenCols;
+		layoutMode = mode;
 		layoutCurrent = current;
 		layoutCurrentRows = currentRows;
 		layoutProfile = profile;
 		layoutProfileRevision = revision;
+		layoutTextVersion = textVersion;
 
 		// A newly opened page scrolls into view.
 		if (current != lastCurrentPage) {
@@ -480,14 +854,15 @@ public final class StorageOverlay {
 
 	private static void placeSlots(ContainerScreen screen, Layout layout) {
 		ChestMenu menu = menu(screen);
+		snapshotOriginalSlots(menu);
 		PageBox current = layout.box(layout.currentPage());
 		int rows = StorageTracker.pageRows(menu);
 		int scrollX = SCROLL.x();
 		int scrollY = SCROLL.y();
 		int scrollBottom = scrollY + SCROLL.height();
 		int scrollOffset = SCROLL.offset();
-		int invLeft = layout.inventoryX() + BOTTOM_PADDING + 1;
-		int invTop = layout.inventoryY() + BOTTOM_PADDING + LABEL + 1;
+		int invLeft = layout.invGridX() + 1;
+		int invTop = layout.invGridY() + 1;
 		int pageLeft = current == null ? 0 : scrollX + current.x() + PAGE_PADDING + 1;
 		int pageTop = current == null ? 0 : scrollY + current.y() - scrollOffset + PAGE_PADDING + PAGE_TITLE + 1;
 
@@ -517,6 +892,49 @@ public final class StorageOverlay {
 		}
 	}
 
+	// ---- scaled inventory slot helpers ----------------------------------------------------------
+
+	/** Whether this slot belongs to a scaled (>1x) player inventory panel. */
+	public static boolean isScaledInventorySlot(Slot slot) {
+		Layout current = layout;
+		return current != null && current.invScale() > 1.001F && slot.container instanceof Inventory && slot.x != HIDDEN;
+	}
+
+	/** Pushes the inventory scale transform anchored at the inventory grid's top-left corner; returns true if pushed. */
+	public static boolean pushInventoryTransform(GuiGraphicsExtractor context, Slot slot) {
+		if (!isScaledInventorySlot(slot)) {
+			return false;
+		}
+		Layout current = layout;
+		if (current == null) {
+			return false;
+		}
+		float scale = current.invScale();
+		float originX = current.invGridX();
+		float originY = current.invGridY();
+		context.pose().pushMatrix();
+		context.pose().translate(originX, originY);
+		context.pose().scale(scale, scale);
+		context.pose().translate(-originX, -originY);
+		return true;
+	}
+
+	public static void popInventoryTransform(GuiGraphicsExtractor context) {
+		context.pose().popMatrix();
+	}
+
+	/** Maps screen mouse coordinates into the scaled inventory grid's local coordinate space for vanilla slot hover checks. */
+	public static boolean isHoveringScaledInventorySlot(Slot slot, double mouseX, double mouseY) {
+		Layout current = layout;
+		if (current == null) {
+			return false;
+		}
+		float scale = current.invScale();
+		double localX = current.invGridX() + (mouseX - current.invGridX()) / scale;
+		double localY = current.invGridY() + (mouseY - current.invGridY()) / scale;
+		return localX >= slot.x - 1 && localX < slot.x + 17 && localY >= slot.y - 1 && localY < slot.y + 17;
+	}
+
 	/** Whether this slot is hidden (navigation row or scrolled-out live page slot) and should skip rendering. */
 	public static boolean isHiddenSlot(Slot slot) {
 		return slot.x == HIDDEN;
@@ -543,8 +961,8 @@ public final class StorageOverlay {
 			return false;
 		}
 		return contains(mouseX, mouseY, layout.panelX(), layout.panelY(), layout.panelWidth(), layout.panelHeight())
-			|| contains(mouseX, mouseY, layout.inventoryX(), layout.inventoryY(), BOTTOM_PANEL_WIDTH, BOTTOM_HEIGHT)
-			|| layout.nav() && contains(mouseX, mouseY, layout.navX(), layout.navY(), BOTTOM_PANEL_WIDTH, BOTTOM_HEIGHT);
+			|| contains(mouseX, mouseY, layout.inventoryX(), layout.inventoryY(), layout.inventoryWidth(), layout.inventoryHeight())
+			|| layout.nav() && contains(mouseX, mouseY, layout.navX(), layout.navY(), layout.navWidth(), layout.navHeight());
 	}
 
 	// ---- drawing --------------------------------------------------------------------------------
@@ -557,6 +975,7 @@ public final class StorageOverlay {
 	public static void render(ContainerScreen screen, GuiGraphicsExtractor context, int mouseX, int mouseY) {
 		Minecraft client = Minecraft.getInstance();
 		syncModelCache(client);
+		suppressExternalSearch(screen);
 
 		ANIM.frame();
 		Layout layout = ensureLayout(screen);
@@ -571,10 +990,11 @@ public final class StorageOverlay {
 		ChestMenu menu = menu(screen);
 		boolean liveLoaded = StorageTracker.loaded(menu);
 
-		// Pass 0: main panel and header.
+		// Pass 0: main panel, header, Normal view button, and search bar.
 		UiShapes.shadow(context, layout.panelX(), layout.panelY(), layout.panelWidth(), layout.panelHeight(), 12, 14, theme.shadow());
 		UiShapes.roundedRect(context, layout.panelX(), layout.panelY(), layout.panelWidth(), layout.panelHeight(), 12, theme.panel());
 		UiText.drawCentered(context, font, TITLE_TEXT, UiText.Size.BOLD, layout.panelX() + PANEL_PADDING + 2, layout.panelY() + HEADER / 2, theme.text());
+		drawViewToggle(context, font, theme, layout, mouseX, mouseY);
 		drawSearch(context, font, theme, layout);
 
 		String query = normalizedQuery();
@@ -841,7 +1261,7 @@ public final class StorageOverlay {
 			}
 		}
 
-		// Pass 8: scroll fades, scrollbar, bottom panels, then fresh stratum for vanilla live slots.
+		// Pass 8: scroll fades, scrollbar, inventory & quick-nav panels, then fresh stratum for vanilla live slots.
 		context.nextStratum();
 		SCROLL.end(context, theme.panel(), FADE, UiTheme.fade(theme.text(), 0.25F), UiTheme.fade(theme.text(), 0.45F));
 
@@ -875,42 +1295,72 @@ public final class StorageOverlay {
 		context.disableScissor();
 	}
 
+	private static void drawViewToggle(GuiGraphicsExtractor context, Font font, UiTheme theme, Layout layout, int mouseX, int mouseY) {
+		int x = layout.toggleX();
+		int y = layout.toggleY();
+		int width = layout.toggleWidth();
+		boolean hover = contains(mouseX, mouseY, x, y, width, TOGGLE_HEIGHT);
+		UiShapes.borderedRect(context, x, y, width, TOGGLE_HEIGHT, 9, hover ? theme.surfaceHover() : theme.surface(), hover ? theme.line() : theme.border());
+		UiText.drawCentered(context, font, NORMAL_VIEW_TEXT, UiText.Size.SMALL, x + 7, y + TOGGLE_HEIGHT / 2, hover ? theme.text() : theme.textSecondary());
+	}
+
 	private static void drawSearch(GuiGraphicsExtractor context, Font font, UiTheme theme, Layout layout) {
 		int x = layout.searchX();
 		int y = layout.searchY();
-		UiShapes.borderedRect(context, x, y, SEARCH_WIDTH, SEARCH_HEIGHT, 9, theme.surface(), SEARCH.focused() ? theme.accent() : theme.border());
+		int width = layout.searchWidth();
+		UiShapes.borderedRect(context, x, y, width, SEARCH_HEIGHT, 9, theme.surface(), SEARCH.focused() ? theme.accent() : theme.border());
 		UiIcons.draw(context, HubIcons.SEARCH, x + 7, y + SEARCH_HEIGHT / 2 - 4, 9, theme.textSecondary());
-		SEARCH.draw(context, font, theme, x + 20, y + SEARCH_HEIGHT / 2, SEARCH_WIDTH - 26, SEARCH_PLACEHOLDER);
+		SEARCH.draw(context, font, theme, x + 20, y + SEARCH_HEIGHT / 2, width - 26, SEARCH_PLACEHOLDER);
 	}
 
 	private static void drawInventoryPanel(GuiGraphicsExtractor context, Font font, UiTheme theme, Layout layout) {
 		int x = layout.inventoryX();
 		int y = layout.inventoryY();
+		int width = layout.inventoryWidth();
+		int height = layout.inventoryHeight();
 		context.nextStratum();
-		UiShapes.shadow(context, x, y, BOTTOM_PANEL_WIDTH, BOTTOM_HEIGHT, 10, 12, theme.shadow());
-		UiShapes.roundedRect(context, x, y, BOTTOM_PANEL_WIDTH, BOTTOM_HEIGHT, 10, theme.panel());
+		UiShapes.shadow(context, x, y, width, height, 10, 12, theme.shadow());
+		UiShapes.roundedRect(context, x, y, width, height, 10, theme.panel());
 		UiText.drawCentered(context, font, INVENTORY_TEXT, UiText.Size.LABEL, x + BOTTOM_PADDING + 1, y + BOTTOM_PADDING + LABEL / 2 - 1, theme.textSecondary());
 		int gridBorderColor = theme.segmentBackground();
 		int gridInnerColor = UiTheme.mix(theme.segmentBackground(), theme.surfaceAlt(), 0.5F);
 		Identifier gridTex = slotGridTexture(gridBorderColor, gridInnerColor);
 		int tint = UiOpacity.apply(0xFFFFFFFF);
-		int gridX = x + BOTTOM_PADDING;
-		int top = y + BOTTOM_PADDING + LABEL;
+		int gridX = layout.invGridX();
+		int gridY = layout.invGridY();
+		float scale = layout.invScale();
 		context.nextStratum();
-		context.blit(RenderPipelines.GUI_TEXTURED, gridTex, gridX, top, 0.0F, 0.0F, GRID_WIDTH, SLOT * 3, GRID_WIDTH, SLOT * 3, GRID_WIDTH, GRID_TEXTURE_HEIGHT, tint);
-		context.blit(RenderPipelines.GUI_TEXTURED, gridTex, gridX, top + SLOT * 3 + 4, 0.0F, 0.0F, GRID_WIDTH, SLOT, GRID_WIDTH, SLOT, GRID_WIDTH, GRID_TEXTURE_HEIGHT, tint);
+		boolean scaled = scale > 1.001F;
+		if (scaled) {
+			context.pose().pushMatrix();
+			context.pose().translate(gridX, gridY);
+			context.pose().scale(scale, scale);
+			context.pose().translate(-gridX, -gridY);
+		}
+		context.blit(RenderPipelines.GUI_TEXTURED, gridTex, gridX, gridY, 0.0F, 0.0F, GRID_WIDTH, SLOT * 3, GRID_WIDTH, SLOT * 3, GRID_WIDTH, GRID_TEXTURE_HEIGHT, tint);
+		context.blit(RenderPipelines.GUI_TEXTURED, gridTex, gridX, gridY + SLOT * 3 + 4, 0.0F, 0.0F, GRID_WIDTH, SLOT, GRID_WIDTH, SLOT, GRID_WIDTH, GRID_TEXTURE_HEIGHT, tint);
+		if (scaled) {
+			context.pose().popMatrix();
+		}
 	}
 
-	/** The page buttons: ender chest pages in one row, backpacks in two. Returns the hovered page, or -1. */
+	/** The quick-jump page buttons (rail or horizontal grid depending on layout mode). Returns the hovered page, or -1. */
 	private static int drawNav(Minecraft client, GuiGraphicsExtractor context, Font font, UiTheme theme, Layout layout, StorageData.@Nullable Profile profile, int mouseX, int mouseY) {
 		int x = layout.navX();
 		int y = layout.navY();
+		int width = layout.navWidth();
+		int height = layout.navHeight();
+		boolean rail = layout.navCols() == RAIL_COLUMNS;
+		int padding = rail ? RAIL_PADDING : BOTTOM_PADDING;
+		UiText.Size labelSize = rail ? UiText.Size.SMALL : UiText.Size.LABEL;
+
 		context.nextStratum();
-		UiShapes.shadow(context, x, y, BOTTOM_PANEL_WIDTH, BOTTOM_HEIGHT, 10, 12, theme.shadow());
-		UiShapes.roundedRect(context, x, y, BOTTOM_PANEL_WIDTH, BOTTOM_HEIGHT, 10, theme.panel());
+		UiShapes.shadow(context, x, y, width, height, 10, 12, theme.shadow());
+		UiShapes.roundedRect(context, x, y, width, height, 10, theme.panel());
 		int hovered = -1;
-		UiText.drawCentered(context, font, ENDER_CHEST_TEXT, UiText.Size.LABEL, x + BOTTOM_PADDING + 1, y + BOTTOM_PADDING + LABEL / 2 - 1, theme.textSecondary());
-		UiText.drawCentered(context, font, BACKPACKS_TEXT, UiText.Size.LABEL, x + BOTTOM_PADDING + 1, navBackpackLabelY(layout) + LABEL / 2 - 1, theme.textSecondary());
+		int labelX = layout.navGridX() + 1;
+		UiText.drawCentered(context, font, ENDER_CHEST_TEXT, labelSize, labelX, y + padding + LABEL / 2 - 1, theme.textSecondary());
+		UiText.drawCentered(context, font, BACKPACKS_TEXT, labelSize, labelX, navBackpackLabelY(layout) + LABEL / 2 - 1, theme.textSecondary());
 
 		float roundness = UiStyle.roundness();
 		int navRadius = roundness >= 1.0F ? 4 : Math.round(4 * roundness);
@@ -1110,19 +1560,26 @@ public final class StorageOverlay {
 	}
 
 	private static int navBackpackLabelY(Layout layout) {
+		if (layout.navCols() == RAIL_COLUMNS) {
+			return layout.navY() + RAIL_PADDING + LABEL + SLOT * 3 + RAIL_SECTION_GAP;
+		}
 		return layout.navY() + BOTTOM_PADDING + LABEL + SLOT + 4;
 	}
 
 	private static int navCellX(Layout layout, int page) {
-		int column = StorageScreens.isEnderChest(page) ? page : (page - StorageScreens.ENDER_CHEST_PAGES) % GRID_COLUMNS;
-		return layout.navX() + BOTTOM_PADDING + column * SLOT;
+		int cols = layout.navCols();
+		int column = StorageScreens.isEnderChest(page) ? page % cols : (page - StorageScreens.ENDER_CHEST_PAGES) % cols;
+		return layout.navGridX() + column * SLOT;
 	}
 
 	private static int navCellY(Layout layout, int page) {
+		int cols = layout.navCols();
 		if (StorageScreens.isEnderChest(page)) {
-			return layout.navY() + BOTTOM_PADDING + LABEL;
+			int padding = cols == RAIL_COLUMNS ? RAIL_PADDING : BOTTOM_PADDING;
+			int row = page / cols;
+			return layout.navY() + padding + LABEL + row * SLOT;
 		}
-		int row = (page - StorageScreens.ENDER_CHEST_PAGES) / GRID_COLUMNS;
+		int row = (page - StorageScreens.ENDER_CHEST_PAGES) / cols;
 		return navBackpackLabelY(layout) + LABEL + row * SLOT;
 	}
 
@@ -1172,7 +1629,7 @@ public final class StorageOverlay {
 		}
 		double mouseX = click.x();
 		double mouseY = click.y();
-		boolean onSearch = contains(mouseX, mouseY, layout.searchX(), layout.searchY(), SEARCH_WIDTH, SEARCH_HEIGHT);
+		boolean onSearch = contains(mouseX, mouseY, layout.searchX(), layout.searchY(), layout.searchWidth(), SEARCH_HEIGHT);
 		SEARCH.setFocused(onSearch);
 		if (onSearch) {
 			if (click.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
@@ -1183,6 +1640,10 @@ public final class StorageOverlay {
 		}
 		if (click.button() != InputConstants.MOUSE_BUTTON_LEFT) {
 			return false;
+		}
+		if (contains(mouseX, mouseY, layout.toggleX(), layout.toggleY(), layout.toggleWidth(), TOGGLE_HEIGHT)) {
+			switchToNormalView(screen);
+			return true;
 		}
 		if (SCROLL.mouseClicked(mouseX, mouseY)) {
 			return true;
@@ -1198,7 +1659,7 @@ public final class StorageOverlay {
 			}
 			return false;
 		}
-		if (layout.nav() && contains(mouseX, mouseY, layout.navX(), layout.navY(), BOTTOM_PANEL_WIDTH, BOTTOM_HEIGHT)) {
+		if (layout.nav() && contains(mouseX, mouseY, layout.navX(), layout.navY(), layout.navWidth(), layout.navHeight())) {
 			StorageData.Profile profile = StorageData.current(Minecraft.getInstance());
 			for (int page = 0; page < StorageScreens.PAGES; page++) {
 				boolean exists = profile != null && profile.exists(page);
@@ -1251,6 +1712,8 @@ public final class StorageOverlay {
 	/** The screen closed: stop asking for text input, keep the search and scroll for next time. */
 	public static void removed() {
 		SEARCH.setFocused(false);
+		suppressedSearchScreen = null;
+		suppressedWidgetsSize = -1;
 	}
 
 	private static void open(int page) {
@@ -1289,14 +1752,19 @@ public final class StorageOverlay {
 
 	static void resetForChecks() {
 		SCROLL.reset();
+		normalViewOverride = false;
+		suppressedSearchScreen = null;
+		suppressedWidgetsSize = -1;
 		layout = null;
 		layoutScreenW = -1;
 		layoutScreenH = -1;
 		layoutColumns = -1;
+		layoutMode = null;
 		layoutCurrent = Integer.MIN_VALUE;
 		layoutCurrentRows = -1;
 		layoutProfile = null;
 		layoutProfileRevision = -1;
+		layoutTextVersion = -1;
 		PAGE_CACHES.clear();
 		NAV_ICON_STATES.clear();
 		SEARCH_TEXT.clear();

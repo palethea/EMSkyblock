@@ -11,6 +11,7 @@ import net.emskyblock.client.config.EMSkyblockConfig;
 import net.emskyblock.client.gui.ui.UiFontFamily;
 import net.emskyblock.client.gui.ui.UiMotion;
 import net.emskyblock.client.skyblock.item.RarityHighlight;
+import net.emskyblock.client.skyblock.storage.StorageOverlay;
 import net.emskyblock.client.util.EMSkyblockTexts;
 import net.minecraft.network.chat.Component;
 
@@ -68,6 +69,7 @@ public final class HubSettingsRegistry {
 		EMSkyblockConfig config = config();
 		List<HubSettingRow> rows = new ArrayList<>();
 		rows.add(HubSettingRow.Cycle.ofNames(EMSkyblockTexts.OPTION_STORAGE_COLUMNS, config::storageColumns, config::setStorageColumns, new String[] {"Auto", "1", "2", "3", "4"}));
+		rows.add(HubSettingRow.Cycle.ofEnum(EMSkyblockTexts.OPTION_STORAGE_LAYOUT, config::storageLayout, config::setStorageLayout, StorageOverlay.InventoryLayout.class, layout -> Component.translatable(layout.labelKey())));
 		return rows;
 	}
 
