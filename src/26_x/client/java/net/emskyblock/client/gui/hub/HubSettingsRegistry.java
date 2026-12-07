@@ -24,6 +24,7 @@ public final class HubSettingsRegistry {
 
 	static {
 		ROWS.put(HubCategory.RARITY, HubSettingsRegistry::rarityRows);
+		ROWS.put(HubCategory.PRICES, HubSettingsRegistry::priceRows);
 		ROWS.put(HubCategory.STORAGE, HubSettingsRegistry::storageRows);
 		ROWS.put(HubCategory.MENUS, HubSettingsRegistry::menuRows);
 	}
@@ -43,6 +44,7 @@ public final class HubSettingsRegistry {
 			EMSkyblockConfig config = config();
 			switch (category) {
 				case RARITY -> config.resetRarity();
+				case PRICES -> config.resetPrices();
 				case STORAGE -> config.resetStorage();
 				case MENUS -> config.resetMenuSettings();
 			}
@@ -62,6 +64,15 @@ public final class HubSettingsRegistry {
 		rows.add(new HubSettingRow.Toggle(EMSkyblockTexts.OPTION_RARITY_INVENTORIES, config::rarityInInventories, config::setRarityInInventories));
 		rows.add(new HubSettingRow.Toggle(EMSkyblockTexts.OPTION_RARITY_HOTBAR, config::rarityInHotbar, config::setRarityInHotbar));
 		rows.add(new HubSettingRow.Toggle(EMSkyblockTexts.OPTION_RARITY_STORAGE, config::rarityInStorage, config::setRarityInStorage));
+		return rows;
+	}
+
+	private static List<HubSettingRow> priceRows(Runnable refresh) {
+		EMSkyblockConfig config = config();
+		List<HubSettingRow> rows = new ArrayList<>();
+		rows.add(new HubSettingRow.Toggle(EMSkyblockTexts.OPTION_PRICES_BAZAAR, config::priceBazaar, config::setPriceBazaar));
+		rows.add(new HubSettingRow.Toggle(EMSkyblockTexts.OPTION_PRICES_AUCTION, config::priceAuction, config::setPriceAuction));
+		rows.add(new HubSettingRow.Toggle(EMSkyblockTexts.OPTION_PRICES_COMPACT, config::priceCompact, config::setPriceCompact));
 		return rows;
 	}
 

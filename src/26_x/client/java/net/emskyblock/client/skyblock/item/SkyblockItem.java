@@ -43,6 +43,13 @@ public record SkyblockItem(String id, @Nullable String uuid, @Nullable Rarity ra
 		return customData(stack).getStringOr("id", "");
 	}
 
+	/** The NEU-style ID alone (pets, enchanted books, runes, shiny items), or empty when the stack has no SkyBlock ID. */
+	public static String neuId(ItemStack stack) {
+		CompoundTag data = customData(stack);
+		String id = data.getStringOr("id", "");
+		return id.isEmpty() ? "" : neuId(id, data);
+	}
+
 	/** The item's custom data, which callers must not change; empty when it has none. */
 	public static CompoundTag customData(ItemStack stack) {
 		CustomData data = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY);

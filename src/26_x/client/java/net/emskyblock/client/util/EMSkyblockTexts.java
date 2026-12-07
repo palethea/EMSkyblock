@@ -103,6 +103,17 @@ public final class EMSkyblockTexts {
 	public static final String OPTION_RARITY_INVENTORIES = "emskyblock.option.rarity.inventories";
 	public static final String OPTION_RARITY_HOTBAR = "emskyblock.option.rarity.hotbar";
 	public static final String OPTION_RARITY_STORAGE = "emskyblock.option.rarity.storage";
+	public static final String FEATURE_PRICES = "emskyblock.feature.prices";
+	public static final String FEATURE_PRICES_DESC = "emskyblock.feature.prices.desc";
+	public static final String OPTION_PRICES_BAZAAR = "emskyblock.option.prices.bazaar";
+	public static final String OPTION_PRICES_AUCTION = "emskyblock.option.prices.auction";
+	public static final String OPTION_PRICES_COMPACT = "emskyblock.option.prices.compact";
+	public static final String PRICE_BAZAAR_BUY = "emskyblock.price.bazaar_buy";
+	public static final String PRICE_BAZAAR_SELL = "emskyblock.price.bazaar_sell";
+	public static final String PRICE_LOWEST_BIN = "emskyblock.price.lowest_bin";
+	public static final String PRICE_NO_OFFERS = "emskyblock.price.no_offers";
+	public static final String PRICE_SHIFT_STACK = "emskyblock.price.shift_stack";
+	public static final String PRICE_SHIFT_SACK = "emskyblock.price.shift_sack";
 
 	private EMSkyblockTexts() {
 	}

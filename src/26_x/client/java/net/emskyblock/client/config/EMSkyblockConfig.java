@@ -83,6 +83,12 @@ public final class EMSkyblockConfig {
 	/** Whether ender chests and backpacks are shown together, in separate sections, or in separate tabs. */
 	private String storageSplit = StorageOverlay.SplitMode.OFF.name();
 
+	// ---- item prices -----------------------------------------------------------------------------
+	private Boolean priceTooltips = Boolean.TRUE;
+	private Boolean priceBazaar = Boolean.TRUE;
+	private Boolean priceAuction = Boolean.TRUE;
+	private Boolean priceCompact = Boolean.FALSE;
+
 	/** A HUD element's saved position, size and background opacity; any part may be missing. */
 	public record HudLayoutEntry(@Nullable Integer x, @Nullable Integer y, @Nullable Integer scale, @Nullable Integer opacity) {
 	}
@@ -451,6 +457,52 @@ public final class EMSkyblockConfig {
 		storageColumns = 0;
 		storageLayout = StorageOverlay.InventoryLayout.CENTERED_LARGE.name();
 		storageSplit = StorageOverlay.SplitMode.OFF.name();
+		save();
+	}
+
+	// ---- item prices -----------------------------------------------------------------------------
+
+	public boolean priceTooltips() {
+		return priceTooltips == null || priceTooltips;
+	}
+
+	public void setPriceTooltips(boolean on) {
+		priceTooltips = on;
+		save();
+	}
+
+	public boolean priceBazaar() {
+		return priceBazaar == null || priceBazaar;
+	}
+
+	public void setPriceBazaar(boolean on) {
+		priceBazaar = on;
+		save();
+	}
+
+	public boolean priceAuction() {
+		return priceAuction == null || priceAuction;
+	}
+
+	public void setPriceAuction(boolean on) {
+		priceAuction = on;
+		save();
+	}
+
+	public boolean priceCompact() {
+		return priceCompact != null && priceCompact;
+	}
+
+	public void setPriceCompact(boolean on) {
+		priceCompact = on;
+		save();
+	}
+
+	public void resetPrices() {
+		priceTooltips = Boolean.TRUE;
+		priceBazaar = Boolean.TRUE;
+		priceAuction = Boolean.TRUE;
+		priceCompact = Boolean.FALSE;
 		save();
 	}
 
