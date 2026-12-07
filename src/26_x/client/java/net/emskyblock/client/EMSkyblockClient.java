@@ -10,7 +10,6 @@ import net.emskyblock.client.gui.settings.SettingsWarmup;
 import net.emskyblock.client.gui.ui.UiClosingScreens;
 import net.emskyblock.client.hud.HudChecks;
 import net.emskyblock.client.hud.HudLayout;
-import net.emskyblock.client.hud.SkyblockInfoHud;
 import net.emskyblock.client.skyblock.SkyblockChecks;
 import net.emskyblock.client.skyblock.SkyblockEvents;
 import net.emskyblock.client.skyblock.item.ItemChecks;
@@ -58,7 +57,6 @@ public final class EMSkyblockClient implements ClientModInitializer {
 		// The item repo is only needed in SkyBlock, so it's downloaded on first joining it, not on every game start.
 		SkyblockEvents.JOIN.register(NeuRepo::start);
 		UiClosingScreens.register();
-		HudLayout.register(new SkyblockInfoHud());
 		HudLayout.registerLayer();
 		ClientTickEvents.END_CLIENT_TICK.register(EMSkyblockClient::tickClient);
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> config.flush());
