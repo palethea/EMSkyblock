@@ -55,7 +55,17 @@ public final class PriceTooltip {
 		Minecraft client = Minecraft.getInstance();
 		boolean shift = VersionedInput.isShiftDown(client);
 		String screenTitle = currentContainerTitle(client);
-		List<Component> additions = buildLines(stack, lines, screenTitle, shift, config.priceBazaar(), config.priceAuction(), config.priceCompact());
+		List<Component> additions = buildLines(
+			stack,
+			lines,
+			screenTitle,
+			shift,
+			config.priceBazaar(),
+			config.priceAuction(),
+			config.priceAvgBin(),
+			config.priceEstimatedValue(),
+			config.priceCompact()
+		);
 		if (additions.isEmpty()) {
 			return;
 		}
@@ -71,6 +81,8 @@ public final class PriceTooltip {
 		boolean shift,
 		boolean showBazaar,
 		boolean showAuction,
+		Prices.AvgBinMode avgBinMode,
+		boolean showEstimatedValue,
 		boolean compact
 	) {
 		List<String> lore = SkyblockItem.lore(stack);
@@ -89,7 +101,23 @@ public final class PriceTooltip {
 		boolean hasBazaar = bz != null && (bz.buy() > 0.0 || bz.sell() > 0.0);
 		OptionalDouble lbin = !hasBazaar && showAuction ? Prices.lowestBin(neuId) : OptionalDouble.empty();
 		boolean hasAuction = lbin.isPresent() && lbin.getAsDouble() > 0.0;
-		if (!hasBazaar && !hasAuction) {
+
+		// 1-day and 3-day average BIN sell prices for auctionable items.
+		OptionalDouble avg1 = !hasBazaar && (avgBinMode == Prices.AvgBinMode.ONE_DAY || avgBinMode == Prices.AvgBinMode.BOTH)
+			? Prices.avgBin1Day(neuId)
+			: OptionalDouble.empty();
+		OptionalDouble avg3 = !hasBazaar && (avgBinMode == Prices.AvgBinMode.THREE_DAY || avgBinMode == Prices.AvgBinMode.BOTH)
+			? Prices.avgBin3Day(neuId)
+			: OptionalDouble.empty();
+		boolean hasAvg1 = avg1.isPresent() && avg1.getAsDouble() > 0.0;
+		boolean hasAvg3 = avg3.isPresent() && avg3.getAsDouble() > 0.0;
+
+		EstimatedItemValue.Result estimate = showEstimatedValue && !inSack ? EstimatedItemValue.evaluate(stack) : null;
+		boolean showEstimate = estimate != null
+			&& estimate.unitTotal() > 0.0
+			&& (estimate.hasUpgrades() || (!hasBazaar && !hasAuction && !hasAvg1 && !hasAvg3));
+
+		if (!hasBazaar && !hasAuction && !hasAvg1 && !hasAvg3 && !showEstimate) {
 			return List.of();
 		}
 
@@ -99,13 +127,24 @@ public final class PriceTooltip {
 		long multiplier = multiplied ? (sackCount >= 0L ? sackCount : stackCount) : 1L;
 		String countTag = multiplied ? " (x" + formatCount(multiplier) + ")" : "";
 
-		List<Component> out = new ArrayList<>(4);
+		List<Component> out = new ArrayList<>(6);
 		out.add(Component.empty());
 		if (hasBazaar) {
 			out.add(priceLine(EMSkyblockTexts.PRICE_BAZAAR_BUY, countTag, bz.buy(), multiplier, compact));
 			out.add(priceLine(EMSkyblockTexts.PRICE_BAZAAR_SELL, countTag, bz.sell(), multiplier, compact));
 		} else {
-			out.add(priceLine(EMSkyblockTexts.PRICE_LOWEST_BIN, countTag, lbin.getAsDouble(), multiplier, compact));
+			if (hasAuction) {
+				out.add(priceLine(EMSkyblockTexts.PRICE_LOWEST_BIN, countTag, lbin.getAsDouble(), multiplier, compact));
+			}
+			if (hasAvg1) {
+				out.add(priceLine(EMSkyblockTexts.PRICE_AVG_BIN_1D, countTag, avg1.getAsDouble(), multiplier, compact));
+			}
+			if (hasAvg3) {
+				out.add(priceLine(EMSkyblockTexts.PRICE_AVG_BIN_3D, countTag, avg3.getAsDouble(), multiplier, compact));
+			}
+		}
+		if (showEstimate) {
+			out.add(estimateLine(countTag, estimate.unitTotal(), multiplier, compact));
 		}
 
 		if (!shift) {
@@ -176,6 +215,15 @@ public final class PriceTooltip {
 				.withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC));
 		}
 		return out;
+	}
+
+	private static MutableComponent estimateLine(String countTag, double unitValue, long multiplier, boolean compact) {
+		MutableComponent label = Component.translatable(EMSkyblockTexts.PRICE_ESTIMATED_VALUE).withStyle(ChatFormatting.AQUA);
+		if (!countTag.isEmpty()) {
+			label.append(Component.literal(countTag).withStyle(ChatFormatting.GRAY));
+		}
+		label.append(Component.literal(": ").withStyle(ChatFormatting.AQUA));
+		return label.append(Component.literal(formatCoins(unitValue * multiplier, compact)).withStyle(ChatFormatting.YELLOW));
 	}
 
 	private static MutableComponent priceLine(String labelKey, String countTag, double unitPrice, long multiplier, boolean compact) {
@@ -281,8 +329,34 @@ public final class PriceTooltip {
 		}
 	}
 
+	/** Formats a signed coin delta like "+1.25M" or "-500k" (always compact for overlay readability). */
+	public static String formatSignedCompact(double coins) {
+		if (Math.abs(coins) < 0.5) {
+			return "0";
+		}
+		String prefix = coins > 0.0 ? "+" : "-";
+		return prefix + formatShortNumber(Math.abs(coins));
+	}
+
+	/** Formats a coin value in compact form without the "coins" word, e.g. "1.25M" or "850k". */
+	public static String formatShortNumber(double coins) {
+		if (coins <= 0.0) {
+			return "0";
+		}
+		if (coins >= 1_000_000_000.0) {
+			return formatCompact(coins / 1_000_000_000.0, "B");
+		}
+		if (coins >= 1_000_000.0) {
+			return formatCompact(coins / 1_000_000.0, "M");
+		}
+		if (coins >= 1_000.0) {
+			return formatCompact(coins / 1_000.0, "k");
+		}
+		return formatSmall(coins);
+	}
+
 	/** Formats a coin value as either exact comma-separated ("1,234,567 coins") or compact ("1.23M coins"). */
-	static String formatCoins(double coins, boolean compact) {
+	public static String formatCoins(double coins, boolean compact) {
 		if (coins <= 0.0) {
 			return "0 coins";
 		}

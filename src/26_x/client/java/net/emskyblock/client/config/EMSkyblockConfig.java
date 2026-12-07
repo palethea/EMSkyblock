@@ -15,6 +15,7 @@ import net.emskyblock.client.gui.ui.UiCodeFont;
 import net.emskyblock.client.gui.ui.UiFontFamily;
 import net.emskyblock.client.gui.ui.UiMotion;
 import net.emskyblock.client.skyblock.item.RarityHighlight;
+import net.emskyblock.client.skyblock.price.Prices;
 import net.emskyblock.client.skyblock.storage.StorageOverlay;
 import net.emskyblock.client.util.AtomicFiles;
 import net.fabricmc.loader.api.FabricLoader;
@@ -87,7 +88,17 @@ public final class EMSkyblockConfig {
 	private Boolean priceTooltips = Boolean.TRUE;
 	private Boolean priceBazaar = Boolean.TRUE;
 	private Boolean priceAuction = Boolean.TRUE;
+	private String priceAvgBin = Prices.AvgBinMode.THREE_DAY.name();
+	private Boolean priceEstimatedValue = Boolean.TRUE;
 	private Boolean priceCompact = Boolean.FALSE;
+
+	// ---- estimated value -------------------------------------------------------------------------
+	private Boolean estValueEnabled = Boolean.TRUE;
+	private Boolean estValueBreakdown = Boolean.TRUE;
+	private Boolean estValueContainer = Boolean.TRUE;
+	private Boolean estValueChestProfit = Boolean.TRUE;
+	private Boolean estValueTrade = Boolean.TRUE;
+	private Boolean estValueIgnoreCosmetics = Boolean.FALSE;
 
 	/** A HUD element's saved position, size and background opacity; any part may be missing. */
 	public record HudLayoutEntry(@Nullable Integer x, @Nullable Integer y, @Nullable Integer scale, @Nullable Integer opacity) {
@@ -489,6 +500,24 @@ public final class EMSkyblockConfig {
 		save();
 	}
 
+	public Prices.AvgBinMode priceAvgBin() {
+		return Prices.AvgBinMode.byName(priceAvgBin);
+	}
+
+	public void setPriceAvgBin(Prices.AvgBinMode mode) {
+		priceAvgBin = (mode == null ? Prices.AvgBinMode.THREE_DAY : mode).name();
+		save();
+	}
+
+	public boolean priceEstimatedValue() {
+		return priceEstimatedValue == null || priceEstimatedValue;
+	}
+
+	public void setPriceEstimatedValue(boolean on) {
+		priceEstimatedValue = on;
+		save();
+	}
+
 	public boolean priceCompact() {
 		return priceCompact != null && priceCompact;
 	}
@@ -502,7 +531,75 @@ public final class EMSkyblockConfig {
 		priceTooltips = Boolean.TRUE;
 		priceBazaar = Boolean.TRUE;
 		priceAuction = Boolean.TRUE;
+		priceAvgBin = Prices.AvgBinMode.THREE_DAY.name();
+		priceEstimatedValue = Boolean.TRUE;
 		priceCompact = Boolean.FALSE;
+		save();
+	}
+
+	// ---- estimated value -------------------------------------------------------------------------
+
+	public boolean estValueEnabled() {
+		return estValueEnabled == null || estValueEnabled;
+	}
+
+	public void setEstValueEnabled(boolean on) {
+		estValueEnabled = on;
+		save();
+	}
+
+	public boolean estValueBreakdown() {
+		return estValueBreakdown == null || estValueBreakdown;
+	}
+
+	public void setEstValueBreakdown(boolean on) {
+		estValueBreakdown = on;
+		save();
+	}
+
+	public boolean estValueContainer() {
+		return estValueContainer == null || estValueContainer;
+	}
+
+	public void setEstValueContainer(boolean on) {
+		estValueContainer = on;
+		save();
+	}
+
+	public boolean estValueChestProfit() {
+		return estValueChestProfit == null || estValueChestProfit;
+	}
+
+	public void setEstValueChestProfit(boolean on) {
+		estValueChestProfit = on;
+		save();
+	}
+
+	public boolean estValueTrade() {
+		return estValueTrade == null || estValueTrade;
+	}
+
+	public void setEstValueTrade(boolean on) {
+		estValueTrade = on;
+		save();
+	}
+
+	public boolean estValueIgnoreCosmetics() {
+		return estValueIgnoreCosmetics != null && estValueIgnoreCosmetics;
+	}
+
+	public void setEstValueIgnoreCosmetics(boolean on) {
+		estValueIgnoreCosmetics = on;
+		save();
+	}
+
+	public void resetEstimatedValue() {
+		estValueEnabled = Boolean.TRUE;
+		estValueBreakdown = Boolean.TRUE;
+		estValueContainer = Boolean.TRUE;
+		estValueChestProfit = Boolean.TRUE;
+		estValueTrade = Boolean.TRUE;
+		estValueIgnoreCosmetics = Boolean.FALSE;
 		save();
 	}
 

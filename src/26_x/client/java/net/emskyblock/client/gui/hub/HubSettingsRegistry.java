@@ -11,6 +11,7 @@ import net.emskyblock.client.config.EMSkyblockConfig;
 import net.emskyblock.client.gui.ui.UiFontFamily;
 import net.emskyblock.client.gui.ui.UiMotion;
 import net.emskyblock.client.skyblock.item.RarityHighlight;
+import net.emskyblock.client.skyblock.price.Prices;
 import net.emskyblock.client.skyblock.storage.StorageOverlay;
 import net.emskyblock.client.util.EMSkyblockTexts;
 import net.minecraft.network.chat.Component;
@@ -25,6 +26,7 @@ public final class HubSettingsRegistry {
 	static {
 		ROWS.put(HubCategory.RARITY, HubSettingsRegistry::rarityRows);
 		ROWS.put(HubCategory.PRICES, HubSettingsRegistry::priceRows);
+		ROWS.put(HubCategory.ESTIMATED_VALUE, HubSettingsRegistry::estimatedValueRows);
 		ROWS.put(HubCategory.STORAGE, HubSettingsRegistry::storageRows);
 		ROWS.put(HubCategory.MENUS, HubSettingsRegistry::menuRows);
 	}
@@ -45,6 +47,7 @@ public final class HubSettingsRegistry {
 			switch (category) {
 				case RARITY -> config.resetRarity();
 				case PRICES -> config.resetPrices();
+				case ESTIMATED_VALUE -> config.resetEstimatedValue();
 				case STORAGE -> config.resetStorage();
 				case MENUS -> config.resetMenuSettings();
 			}
@@ -72,7 +75,20 @@ public final class HubSettingsRegistry {
 		List<HubSettingRow> rows = new ArrayList<>();
 		rows.add(new HubSettingRow.Toggle(EMSkyblockTexts.OPTION_PRICES_BAZAAR, config::priceBazaar, config::setPriceBazaar));
 		rows.add(new HubSettingRow.Toggle(EMSkyblockTexts.OPTION_PRICES_AUCTION, config::priceAuction, config::setPriceAuction));
+		rows.add(HubSettingRow.Cycle.ofEnum(EMSkyblockTexts.OPTION_PRICES_AVG_BIN, config::priceAvgBin, config::setPriceAvgBin, Prices.AvgBinMode.class, mode -> Component.translatable(mode.labelKey())));
+		rows.add(new HubSettingRow.Toggle(EMSkyblockTexts.OPTION_PRICES_ESTIMATED, config::priceEstimatedValue, config::setPriceEstimatedValue));
 		rows.add(new HubSettingRow.Toggle(EMSkyblockTexts.OPTION_PRICES_COMPACT, config::priceCompact, config::setPriceCompact));
+		return rows;
+	}
+
+	private static List<HubSettingRow> estimatedValueRows(Runnable refresh) {
+		EMSkyblockConfig config = config();
+		List<HubSettingRow> rows = new ArrayList<>();
+		rows.add(new HubSettingRow.Toggle(EMSkyblockTexts.OPTION_EST_BREAKDOWN, config::estValueBreakdown, config::setEstValueBreakdown));
+		rows.add(new HubSettingRow.Toggle(EMSkyblockTexts.OPTION_EST_CONTAINER, config::estValueContainer, config::setEstValueContainer));
+		rows.add(new HubSettingRow.Toggle(EMSkyblockTexts.OPTION_EST_CHEST_PROFIT, config::estValueChestProfit, config::setEstValueChestProfit));
+		rows.add(new HubSettingRow.Toggle(EMSkyblockTexts.OPTION_EST_TRADE, config::estValueTrade, config::setEstValueTrade));
+		rows.add(new HubSettingRow.Toggle(EMSkyblockTexts.OPTION_EST_IGNORE_COSMETICS, config::estValueIgnoreCosmetics, config::setEstValueIgnoreCosmetics));
 		return rows;
 	}
 

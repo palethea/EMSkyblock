@@ -1,6 +1,7 @@
 package net.emskyblock.client.mixin;
 
 import net.emskyblock.client.skyblock.item.RarityHighlight;
+import net.emskyblock.client.skyblock.price.EstimatedValueOverlay;
 import net.emskyblock.client.skyblock.storage.StorageOverlay;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -134,6 +135,7 @@ public abstract class AbstractContainerScreenMixin extends Screen {
 		} else if (StorageOverlay.canShowNormalToggle(this)) {
 			StorageOverlay.renderNormalViewToggle((ContainerScreen) (Object) this, context, leftPos, topPos, imageWidth, mouseX, mouseY);
 		}
+		EstimatedValueOverlay.render((AbstractContainerScreen<?>) (Object) this, context, leftPos, topPos, imageWidth, hoveredSlot, mouseX, mouseY);
 	}
 
 	@Inject(method = "isHovering(Lnet/minecraft/world/inventory/Slot;DD)Z", at = @At("HEAD"), cancellable = true)

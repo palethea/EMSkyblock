@@ -239,6 +239,7 @@ public final class StorageOverlay {
 	private static int openingPage = -1;
 	private static String lastRawQuery = "";
 	private static String cachedNormalizedQuery = "";
+	private static ItemStack lastHoveredItem = ItemStack.EMPTY;
 
 	/** Reusable list of visible pages for the current frame. */
 	private static final List<VisiblePage> VISIBLE_PAGES = new ArrayList<>(StorageScreens.PAGES);
@@ -1417,10 +1418,48 @@ public final class StorageOverlay {
 				context.setTooltipForNextFrame(pageName(navHover), mouseX, mouseY);
 			}
 		}
+		lastHoveredItem = hovered;
 		if (!hovered.isEmpty() && menu.getCarried().isEmpty()) {
 			context.setTooltipForNextFrame(font, hovered, mouseX, mouseY);
 		}
 		context.nextStratum();
+	}
+
+	/** The item currently hovered on a remembered (non-live) storage page, or empty. */
+	public static ItemStack hoveredItem() {
+		return lastHoveredItem;
+	}
+
+	/** Leftmost X pixel occupied by any panel of the storage overlay, or -1 if not laid out. */
+	public static int leftEdge() {
+		Layout current = layout;
+		if (current == null) {
+			return -1;
+		}
+		int left = Math.min(current.panelX(), current.inventoryX());
+		if (current.nav()) {
+			left = Math.min(left, current.navX());
+		}
+		return left;
+	}
+
+	/** Rightmost X pixel occupied by any panel of the storage overlay, or -1 if not laid out. */
+	public static int rightEdge() {
+		Layout current = layout;
+		if (current == null) {
+			return -1;
+		}
+		int right = Math.max(current.panelX() + current.panelWidth(), current.inventoryX() + current.inventoryWidth());
+		if (current.nav()) {
+			right = Math.max(right, current.navX() + current.navWidth());
+		}
+		return right;
+	}
+
+	/** The storage page index currently open in the overlay, or -1 when on the /storage overview. */
+	public static int currentPage() {
+		Layout current = layout;
+		return current == null ? -1 : current.currentPage();
 	}
 
 	/** Dims the open page's items that don't match the search; drawn over the live slots. */
@@ -1973,6 +2012,7 @@ public final class StorageOverlay {
 		SEARCH.setFocused(false);
 		suppressedSearchScreen = null;
 		suppressedWidgetsSize = -1;
+		lastHoveredItem = ItemStack.EMPTY;
 	}
 
 	private static void open(int page) {

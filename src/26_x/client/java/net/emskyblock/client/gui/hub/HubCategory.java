@@ -6,6 +6,7 @@ import net.emskyblock.client.util.EMSkyblockTexts;
 public enum HubCategory {
 	RARITY(EMSkyblockTexts.FEATURE_RARITY),
 	PRICES(EMSkyblockTexts.FEATURE_PRICES),
+	ESTIMATED_VALUE(EMSkyblockTexts.FEATURE_ESTIMATED_VALUE),
 	STORAGE(EMSkyblockTexts.FEATURE_STORAGE),
 	MENUS(EMSkyblockTexts.UI_MENUS_TITLE);
 
