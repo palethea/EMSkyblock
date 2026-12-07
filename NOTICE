@@ -1,0 +1,17 @@
+EMSkyblock
+Copyright 2026 Palethea
+
+This project is licensed under the Apache License, Version 2.0.
+If you use, fork, modify, or redistribute EMSkyblock, keep the original license and attribution notices.
+
+The settings UI shares its design and code with EMUtils (https://github.com/palethea/EMUtils), also by Palethea
+under the Apache License, Version 2.0.
+
+Portions of the GUI icon artwork are derived from Lucide Icons.
+Lucide Icons are licensed under the ISC License, Copyright (c) 2026 Lucide Icons and Contributors.
+Some Lucide icons are derived from Feather, licensed under the MIT License, Copyright (c) 2013-present Cole Bemis.
+
+The settings UI font is Nunito, Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito),
+licensed under the SIL Open Font License, Version 1.1 (assets/emskyblock/font/nunito_ofl.txt). The bundled files
+are static instances of the variable font at weights 600, 800 and 900. The other bundled fonts are licensed under
+the SIL Open Font License, Version 1.1, each with its license next to it in assets/emskyblock/font.

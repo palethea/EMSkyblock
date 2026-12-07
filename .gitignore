@@ -1,0 +1,43 @@
+# Gradle / build output
+build/
+dist/
+.gradle/
+out/
+bin/
+run/
+
+# Local environment files
+.env
+.env.*
+
+# Local secrets
+.modrinth-token
+*.token
+
+# IDE files
+.idea/
+*.iml
+
+# Local AI assistant files
+.antigravitycli/
+AGENTS.md
+.codex/
+.claude/
+.copilot/
+.cursor/
+.continue/
+.commandcode/
+
+# Local project notes
+guides.md
+
+# Local reference
+ideas/
+assets/screenshots/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Build, test and release scripts: a clone of the private EMSkyblock-scripts repo, if one is made
+/scripts/
