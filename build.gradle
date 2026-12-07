@@ -39,7 +39,10 @@ def uiSnapshot = findProperty("emskyblockUiSnapshot")?.toString()?.toBoolean() ?
 // Dev checks (-PemskyblockChecks=true) create a fresh world, check the mod against the real game and quit; the
 // log ends with "EMSkyblock checks: <passed> passed, <failed> failed".
 def devChecks = findProperty("emskyblockChecks")?.toString()?.toBoolean() ?: false
-def runFolder = devChecks ? "run/${selectedVersion}-checks" : uiSnapshot ? "run/${selectedVersion}-ui" : "run/${selectedVersion}"
+// -PemskyblockWithEmutils=<path to an EMUtils jar> puts EMUtils in the dev checks' run, to catch clashes between the
+// two mods. EMUtils then keeps the window hidden, so EMSkyblock runs as in a normal game, without its test mixins.
+def withEmutils = findProperty("emskyblockWithEmutils")?.toString()
+def runFolder = devChecks ? "run/${selectedVersion}-checks${withEmutils ? '-emutils' : ''}" : uiSnapshot ? "run/${selectedVersion}-ui" : "run/${selectedVersion}"
 def javaVersion = 25
 def loaderVersion = "0.19.5"
 def minLoaderVersion = "0.19.3"
@@ -170,7 +173,7 @@ tasks.named("runClient").configure {
 	if (uiSnapshot || devChecks) {
 		// In the background: the window stays hidden and never takes focus. Sized like a common window, so the
 		// screenshots show layouts as players see them.
-		jvmArgs "-Demskyblock.backgroundLaunch=true", "-Dfabric.noGui=true"
+		jvmArgs withEmutils ? "-Demutils.backgroundLaunch=true" : "-Demskyblock.backgroundLaunch=true", "-Dfabric.noGui=true"
 		args "--width", "1600", "--height", "900"
 	}
 	if (uiSnapshot) {
@@ -180,6 +183,13 @@ tasks.named("runClient").configure {
 		// A fresh world every time, on a pretend Hub.
 		doFirst {
 			delete file("${runFolder}/saves")
+			delete fileTree("${runFolder}/mods") { include "EMUtils-*.jar" }
+			if (withEmutils) {
+				copy {
+					from withEmutils
+					into "${runFolder}/mods"
+				}
+			}
 		}
 		jvmArgs "-Demskyblock.checks=true", "-Demskyblock.fakeIsland=hub"
 	}
