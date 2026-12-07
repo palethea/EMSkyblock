@@ -15,6 +15,8 @@ import net.emskyblock.client.skyblock.SkyblockEvents;
 import net.emskyblock.client.skyblock.item.ItemChecks;
 import net.emskyblock.client.skyblock.price.Prices;
 import net.emskyblock.client.skyblock.repo.NeuRepo;
+import net.emskyblock.client.skyblock.storage.StorageChecks;
+import net.emskyblock.client.skyblock.storage.StorageTracker;
 import net.emskyblock.client.skyblock.SkyblockLocation;
 import net.emskyblock.client.util.EMSkyblockTexts;
 import net.emskyblock.client.versioned.VersionedFabric;
@@ -54,6 +56,8 @@ public final class EMSkyblockClient implements ClientModInitializer {
 		Prices.register();
 		ItemChecks.register();
 		HudChecks.register();
+		StorageTracker.register();
+		StorageChecks.register();
 		// The item repo is only needed in SkyBlock, so it's downloaded on first joining it, not on every game start.
 		SkyblockEvents.JOIN.register(NeuRepo::start);
 		UiClosingScreens.register();
@@ -82,6 +86,7 @@ public final class EMSkyblockClient implements ClientModInitializer {
 		config.flushIfDue();
 		SkyblockLocation.tick(client);
 		Prices.tick();
+		StorageTracker.tick(client);
 		SettingsWarmup.tick(client);
 		EMSkyblockCommand.tick(client);
 		UiSnapshot.tick(client);

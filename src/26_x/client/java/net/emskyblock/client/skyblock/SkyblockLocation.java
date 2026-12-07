@@ -7,6 +7,8 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import net.emskyblock.client.EMSkyblockClient;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -53,6 +55,13 @@ public final class SkyblockLocation {
 	private static List<String> tabList = List.of();
 	private static int ticks;
 	private static @Nullable Screen lastContainer;
+	/** The SkyBlock profile's ID, from the "Profile ID: ..." message Hypixel sends on joining; null until then. */
+	private static @Nullable String profileId;
+	/** The profile's name, such as {@code Apple}, from the tab list or the "You are playing on profile" message. */
+	private static @Nullable String profileName;
+	private static final Pattern PROFILE_ID = Pattern.compile("^Profile ID: ([0-9a-fA-F-]{32,36})");
+	private static final Pattern PROFILE_PLAYING = Pattern.compile("^You are playing on profile: (\\w+)");
+	private static final Pattern PROFILE_TAB = Pattern.compile("^Profile: (\\w+)");
 
 	private SkyblockLocation() {
 	}
@@ -68,6 +77,10 @@ public final class SkyblockLocation {
 		)));
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(SkyblockLocation::reset));
 		ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> overlay || SkyblockEvents.CHAT.invoker().onChat(message, ChatFormatting.stripFormatting(message.getString())));
+		SkyblockEvents.CHAT.register((message, text) -> {
+			readProfile(text);
+			return true;
+		});
 		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
 			// Init runs again on every resize; only the first one is an opening.
 			if (screen instanceof AbstractContainerScreen<?> container && screen != lastContainer) {
@@ -138,6 +151,8 @@ public final class SkyblockLocation {
 		sidebar = List.of();
 		tabList = List.of();
 		lastContainer = null;
+		profileId = null;
+		profileName = null;
 	}
 
 	private static boolean isHypixelServer(Minecraft client) {
@@ -193,6 +208,24 @@ public final class SkyblockLocation {
 			}
 		}
 		tabList = List.copyOf(lines);
+		for (String line : tabList) {
+			Matcher matcher = PROFILE_TAB.matcher(line);
+			if (matcher.find()) {
+				profileName = matcher.group(1);
+			}
+		}
+	}
+
+	/** Takes the profile's ID or name from the messages Hypixel sends on joining a profile. */
+	static void readProfile(String text) {
+		Matcher id = PROFILE_ID.matcher(text);
+		if (id.find()) {
+			profileId = id.group(1).replace("-", "").toLowerCase(Locale.ROOT);
+		}
+		Matcher playing = PROFILE_PLAYING.matcher(text);
+		if (playing.find()) {
+			profileName = playing.group(1);
+		}
 	}
 
 	private static void setArea(@Nullable String newArea) {
@@ -201,6 +234,27 @@ public final class SkyblockLocation {
 			area = newArea;
 			SkyblockEvents.AREA_CHANGE.invoker().onAreaChange(previous, newArea);
 		}
+	}
+
+	/** The SkyBlock profile's ID, without dashes; null until Hypixel has said which profile this is. */
+	public static @Nullable String profileId() {
+		return profileId;
+	}
+
+	/** The SkyBlock profile's name, such as {@code Apple}; null until known. */
+	public static @Nullable String profileName() {
+		return profileName;
+	}
+
+	/**
+	 * A key for data kept per profile: the profile ID when known, else its name, else null. Data saved under a
+	 * name moves to the ID once that's known, see {@code StorageData}.
+	 */
+	public static @Nullable String profileKey() {
+		if (profileId != null) {
+			return profileId;
+		}
+		return profileName == null ? null : "name:" + profileName.toLowerCase(Locale.ROOT);
 	}
 
 	public static boolean onHypixel() {

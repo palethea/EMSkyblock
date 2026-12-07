@@ -1,0 +1,4 @@
+accessWidener v2 named
+# The storage overlay moves the chest's slots to where it draws the open page.
+mutable field net/minecraft/world/inventory/Slot x I
+mutable field net/minecraft/world/inventory/Slot y I

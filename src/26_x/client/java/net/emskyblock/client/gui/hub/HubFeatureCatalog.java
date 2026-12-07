@@ -3,6 +3,8 @@ package net.emskyblock.client.gui.hub;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import net.emskyblock.client.EMSkyblockClient;
+import net.emskyblock.client.config.EMSkyblockConfig;
 import net.emskyblock.client.hud.HudLayout;
 import net.emskyblock.client.util.EMSkyblockTexts;
 import net.minecraft.client.Minecraft;
@@ -17,6 +19,13 @@ public final class HubFeatureCatalog {
 
 	public static List<HubFeature> all() {
 		List<HubFeature> features = new ArrayList<>();
+		EMSkyblockConfig config = EMSkyblockClient.config();
+		features.add(new HubFeature(
+			"storage", HubCategory.STORAGE, HubFeature.Group.GENERAL, EMSkyblockTexts.FEATURE_STORAGE, EMSkyblockTexts.FEATURE_STORAGE_DESC,
+			HubFeature.Icon.BOX, new HubFeature.Toggle(config::storageOverlay, config::setStorageOverlay), null, null, false,
+			HubSettingsRegistry.resetAction(HubCategory.STORAGE, () -> {
+			})
+		));
 		// The HUD Layout editor's card shows once a feature has a HUD element to place.
 		if (!HudLayout.elements().isEmpty()) {
 			features.add(new HubFeature(
