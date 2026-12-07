@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "emskyblock",
+  "version": "${version}",
+  "name": "EMSkyblock",
+  "description": "A legit Hypixel SkyBlock mod for Minecraft ${minecraft_description} on Fabric.",
+  "authors": ["mwsk75996"],
+  "contact": {
+    "homepage": "https://github.com/palethea/EMSkyblock",
+    "sources": "https://github.com/palethea/EMSkyblock"
+  },
+  "license": "Apache-2.0",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["net.emskyblock.client.EMSkyblockClient"]
+  },
+  "mixins": ["emskyblock.versioned.mixins.json"],
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "minecraft": "${minecraft_dependency}",
+    "java": ">=${java_version}",
+    "fabric-api": "*"
+  }
+}

@@ -1,0 +1,32 @@
+package net.emskyblock.client.gui.hub;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import net.emskyblock.client.util.EMSkyblockTexts;
+
+/**
+ * Every feature of the settings screen. SkyBlock features add their card here, in the {@link HubFeature.Group}
+ * they belong to; a feature with settings adds a {@link HubCategory} and its rows to {@link HubSettingsRegistry}.
+ */
+public final class HubFeatureCatalog {
+	private HubFeatureCatalog() {
+	}
+
+	public static List<HubFeature> all() {
+		List<HubFeature> features = new ArrayList<>();
+		// The menu settings: no card, the palette button in the header opens them.
+		features.add(categoryFeature("menus", HubCategory.MENUS, HubFeature.Group.GENERAL, EMSkyblockTexts.UI_MENUS_TITLE, EMSkyblockTexts.UI_MENUS_DESC, HubFeature.Icon.PALETTE).hide());
+		return features;
+	}
+
+	/** A feature whose sheet lists the rows of {@code category}, with a Reset button for them. */
+	private static HubFeature categoryFeature(String id, HubCategory category, HubFeature.Group group, String titleKey, String descriptionKey, HubFeature.Icon icon) {
+		return new HubFeature(id, category, group, titleKey, descriptionKey, icon, null, null, null, false, HubSettingsRegistry.resetAction(category, () -> {
+		}));
+	}
+
+	public static String normalize(String value) {
+		return value == null ? "" : value.toLowerCase(Locale.ROOT).trim();
+	}
+}

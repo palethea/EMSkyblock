@@ -1,0 +1,321 @@
+package net.emskyblock.client.config;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParseException;
+import java.io.IOException;
+import java.io.Reader;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import net.emskyblock.client.EMSkyblockClient;
+import net.emskyblock.client.gui.ui.UiCodeFont;
+import net.emskyblock.client.gui.ui.UiFontFamily;
+import net.emskyblock.client.gui.ui.UiMotion;
+import net.emskyblock.client.util.AtomicFiles;
+import net.fabricmc.loader.api.FabricLoader;
+import org.jspecify.annotations.Nullable;
+
+/**
+ * EMSkyblock's settings, saved as JSON in {@code config/emskyblock/config.json}. It is separate from EMUtils'
+ * config: the two mods share the look of their menus, not their settings. Every field is nullable so a
+ * file from an older version, missing newer settings, reads them as their defaults.
+ */
+public final class EMSkyblockConfig {
+	public static final int UI_ACCENT_DEFAULT = 0xFF16A058;
+	public static final int UI_CODE_SIZE_MIN = 80;
+	public static final int UI_CODE_SIZE_MAX = 150;
+	public static final int UI_TEXT_SIZE_MIN = 90;
+	public static final int UI_TEXT_SIZE_MAX = 125;
+	public static final int UI_PANEL_OPACITY_MIN = 50;
+
+	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+	/** How long the settings must stay unchanged before they're written, so dragging a slider writes once. */
+	private static final long SAVE_DELAY_MILLIS = 1000L;
+
+	private transient Path file;
+	private transient boolean dirty;
+	private transient long lastChangeMillis;
+
+	// ---- menus ----------------------------------------------------------------------------------
+	private Boolean settingsUiDark = Boolean.TRUE;
+	private Integer uiAccent = UI_ACCENT_DEFAULT;
+	private String uiFont = UiFontFamily.NUNITO.name();
+	private String uiCodeFont = UiCodeFont.JETBRAINS_MONO.name();
+	private Integer uiCodeSize = 100;
+	private Integer uiTextSize = 100;
+	private String uiMotion = UiMotion.NORMAL.name();
+	private Integer uiBackgroundBlur = 100;
+	private Integer uiBackgroundDim = 100;
+	private Integer uiPanelOpacity = 100;
+	private Integer uiCornerRoundness = 100;
+	private Boolean uiCompactCards = Boolean.FALSE;
+	private Boolean uiCategoryColors = Boolean.TRUE;
+	private Boolean uiHighContrast = Boolean.FALSE;
+	private Boolean uiRememberPosition = Boolean.FALSE;
+	private @Nullable String uiLastGroup;
+	private @Nullable Integer uiLastScroll;
+	private @Nullable String uiLastSheet;
+
+	public static Path configFile() {
+		return FabricLoader.getInstance().getConfigDir().resolve("emskyblock").resolve("config.json");
+	}
+
+	public static EMSkyblockConfig load() {
+		return load(configFile());
+	}
+
+	/** Reads the config saved in {@code file}, or starts from the defaults when there is none or it's unreadable. */
+	public static EMSkyblockConfig load(Path file) {
+		EMSkyblockConfig config = null;
+		if (Files.exists(file)) {
+			try (Reader reader = Files.newBufferedReader(file)) {
+				config = GSON.fromJson(reader, EMSkyblockConfig.class);
+			} catch (IOException | JsonParseException | IllegalStateException exception) {
+				EMSkyblockClient.LOGGER.warn("Could not read the EMSkyblock config {}; starting from defaults.", file, exception);
+			}
+			if (config == null) {
+				keepBrokenCopy(file);
+			}
+		}
+		if (config == null) {
+			config = new EMSkyblockConfig();
+		}
+		config.file = file;
+		config.save();
+		config.flush();
+		return config;
+	}
+
+	/** Keeps an unreadable config as {@code <name>.broken}, so the defaults don't overwrite it for good. */
+	private static void keepBrokenCopy(Path file) {
+		try {
+			Files.copy(file, file.resolveSibling(file.getFileName() + ".broken"), StandardCopyOption.REPLACE_EXISTING);
+		} catch (IOException exception) {
+			EMSkyblockClient.LOGGER.warn("Could not keep a copy of the unreadable config {}.", file, exception);
+		}
+	}
+
+	/** Marks the config changed; it's written once it has been left alone for a moment ({@link #flushIfDue()}). */
+	public void save() {
+		lastChangeMillis = System.currentTimeMillis();
+		dirty = true;
+	}
+
+	/** Writes the config if it changed and has been left alone for a moment; call every client tick. */
+	public void flushIfDue() {
+		if (dirty && System.currentTimeMillis() - lastChangeMillis >= SAVE_DELAY_MILLIS) {
+			flush();
+		}
+	}
+
+	/** Writes the config now if it changed; returns false if that failed. */
+	public boolean flush() {
+		if (!dirty) {
+			return true;
+		}
+		try {
+			AtomicFiles.writeString(file, GSON.toJson(this));
+			dirty = false;
+			return true;
+		} catch (IOException exception) {
+			// Stays pending and is tried again after the save delay, for example if the file was locked.
+			lastChangeMillis = System.currentTimeMillis();
+			EMSkyblockClient.LOGGER.warn("Failed to save the EMSkyblock config {}; trying again shortly.", file, exception);
+			return false;
+		}
+	}
+
+	private static int clamp(int value, int min, int max) {
+		return Math.max(min, Math.min(max, value));
+	}
+
+	// ---- menus ----------------------------------------------------------------------------------
+
+	public boolean settingsUiDark() {
+		return settingsUiDark == null || settingsUiDark;
+	}
+
+	public void setSettingsUiDark(boolean dark) {
+		settingsUiDark = dark;
+		save();
+	}
+
+	public int uiAccent() {
+		return uiAccent == null ? UI_ACCENT_DEFAULT : uiAccent | 0xFF000000;
+	}
+
+	public void setUiAccent(int argb) {
+		uiAccent = argb | 0xFF000000;
+		save();
+	}
+
+	public UiFontFamily uiFont() {
+		return UiFontFamily.byName(uiFont);
+	}
+
+	public void setUiFont(UiFontFamily family) {
+		uiFont = family.name();
+		save();
+	}
+
+	public UiCodeFont uiCodeFont() {
+		return UiCodeFont.byName(uiCodeFont);
+	}
+
+	public void setUiCodeFont(UiCodeFont font) {
+		uiCodeFont = font.name();
+		save();
+	}
+
+	/** Code text size in percent. */
+	public int uiCodeSize() {
+		return clamp(uiCodeSize == null ? 100 : uiCodeSize, UI_CODE_SIZE_MIN, UI_CODE_SIZE_MAX);
+	}
+
+	public void setUiCodeSize(int percent) {
+		uiCodeSize = clamp(percent, UI_CODE_SIZE_MIN, UI_CODE_SIZE_MAX);
+		save();
+	}
+
+	/** Menu text size in percent; code has {@link #uiCodeSize()}. */
+	public int uiTextSize() {
+		return clamp(uiTextSize == null ? 100 : uiTextSize, UI_TEXT_SIZE_MIN, UI_TEXT_SIZE_MAX);
+	}
+
+	public void setUiTextSize(int percent) {
+		uiTextSize = clamp(percent, UI_TEXT_SIZE_MIN, UI_TEXT_SIZE_MAX);
+		save();
+	}
+
+	public UiMotion uiMotion() {
+		return UiMotion.byName(uiMotion);
+	}
+
+	public void setUiMotion(UiMotion motion) {
+		uiMotion = motion.name();
+		save();
+	}
+
+	/** How strongly the world behind the menus is blurred, in percent of Minecraft's blur setting. */
+	public int uiBackgroundBlur() {
+		return clamp(uiBackgroundBlur == null ? 100 : uiBackgroundBlur, 0, 100);
+	}
+
+	public void setUiBackgroundBlur(int percent) {
+		uiBackgroundBlur = clamp(percent, 0, 100);
+		save();
+	}
+
+	/** How strongly the world behind the menus is darkened, in percent. */
+	public int uiBackgroundDim() {
+		return clamp(uiBackgroundDim == null ? 100 : uiBackgroundDim, 0, 100);
+	}
+
+	public void setUiBackgroundDim(int percent) {
+		uiBackgroundDim = clamp(percent, 0, 100);
+		save();
+	}
+
+	public int uiPanelOpacity() {
+		return clamp(uiPanelOpacity == null ? 100 : uiPanelOpacity, UI_PANEL_OPACITY_MIN, 100);
+	}
+
+	public void setUiPanelOpacity(int percent) {
+		uiPanelOpacity = clamp(percent, UI_PANEL_OPACITY_MIN, 100);
+		save();
+	}
+
+	/** How round the corners of panels, cards and buttons are, in percent of their usual radius. */
+	public int uiCornerRoundness() {
+		return clamp(uiCornerRoundness == null ? 100 : uiCornerRoundness, 0, 100);
+	}
+
+	public void setUiCornerRoundness(int percent) {
+		uiCornerRoundness = clamp(percent, 0, 100);
+		save();
+	}
+
+	public boolean uiCompactCards() {
+		return uiCompactCards != null && uiCompactCards;
+	}
+
+	public void setUiCompactCards(boolean compact) {
+		uiCompactCards = compact;
+		save();
+	}
+
+	public boolean uiCategoryColors() {
+		return uiCategoryColors == null || uiCategoryColors;
+	}
+
+	public void setUiCategoryColors(boolean colors) {
+		uiCategoryColors = colors;
+		save();
+	}
+
+	public boolean uiHighContrast() {
+		return uiHighContrast != null && uiHighContrast;
+	}
+
+	public void setUiHighContrast(boolean highContrast) {
+		uiHighContrast = highContrast;
+		save();
+	}
+
+	/** Whether the settings screen opens where it was left: the category, the scroll and the open sheet. */
+	public boolean uiRememberPosition() {
+		return uiRememberPosition != null && uiRememberPosition;
+	}
+
+	public void setUiRememberPosition(boolean remember) {
+		uiRememberPosition = remember;
+		if (!remember) {
+			uiLastGroup = null;
+			uiLastScroll = null;
+			uiLastSheet = null;
+		}
+		save();
+	}
+
+	public @Nullable String uiLastGroup() {
+		return uiLastGroup;
+	}
+
+	public int uiLastScroll() {
+		return uiLastScroll == null ? 0 : Math.max(0, uiLastScroll);
+	}
+
+	public @Nullable String uiLastSheet() {
+		return uiLastSheet;
+	}
+
+	public void setUiLastPosition(@Nullable String group, int scroll, @Nullable String sheet) {
+		uiLastGroup = group;
+		uiLastScroll = Math.max(0, scroll);
+		uiLastSheet = sheet;
+		save();
+	}
+
+	public void resetMenuSettings() {
+		settingsUiDark = Boolean.TRUE;
+		uiAccent = UI_ACCENT_DEFAULT;
+		uiFont = UiFontFamily.NUNITO.name();
+		uiCodeFont = UiCodeFont.JETBRAINS_MONO.name();
+		uiCodeSize = 100;
+		uiTextSize = 100;
+		uiMotion = UiMotion.NORMAL.name();
+		uiBackgroundBlur = 100;
+		uiBackgroundDim = 100;
+		uiPanelOpacity = 100;
+		uiCornerRoundness = 100;
+		uiCompactCards = Boolean.FALSE;
+		uiCategoryColors = Boolean.TRUE;
+		uiHighContrast = Boolean.FALSE;
+		uiRememberPosition = Boolean.FALSE;
+		uiLastGroup = null;
+		uiLastScroll = null;
+		uiLastSheet = null;
+		save();
+	}
+}
