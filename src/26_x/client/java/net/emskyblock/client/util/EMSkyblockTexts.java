@@ -95,6 +95,7 @@ public final class EMSkyblockTexts {
 	public static final String FEATURE_STORAGE_DESC = "emskyblock.feature.storage.desc";
 	public static final String OPTION_STORAGE_COLUMNS = "emskyblock.option.storage.columns";
 	public static final String OPTION_STORAGE_LAYOUT = "emskyblock.option.storage.layout";
+	public static final String OPTION_STORAGE_SPLIT = "emskyblock.option.storage.split";
 	public static final String FEATURE_RARITY = "emskyblock.feature.rarity";
 	public static final String FEATURE_RARITY_DESC = "emskyblock.feature.rarity.desc";
 	public static final String OPTION_RARITY_STYLE = "emskyblock.option.rarity.style";

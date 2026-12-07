@@ -80,6 +80,8 @@ public final class EMSkyblockConfig {
 	private Integer storageColumns = 0;
 	/** Placement and size of the player inventory and page jump bar inside the storage overlay. */
 	private String storageLayout = StorageOverlay.InventoryLayout.CENTERED_LARGE.name();
+	/** Whether ender chests and backpacks are shown together, in separate sections, or in separate tabs. */
+	private String storageSplit = StorageOverlay.SplitMode.OFF.name();
 
 	/** A HUD element's saved position, size and background opacity; any part may be missing. */
 	public record HudLayoutEntry(@Nullable Integer x, @Nullable Integer y, @Nullable Integer scale, @Nullable Integer opacity) {
@@ -435,10 +437,20 @@ public final class EMSkyblockConfig {
 		save();
 	}
 
+	public StorageOverlay.SplitMode storageSplit() {
+		return StorageOverlay.SplitMode.byName(storageSplit);
+	}
+
+	public void setStorageSplit(StorageOverlay.SplitMode mode) {
+		storageSplit = (mode == null ? StorageOverlay.SplitMode.OFF : mode).name();
+		save();
+	}
+
 	public void resetStorage() {
 		storageOverlay = Boolean.TRUE;
 		storageColumns = 0;
 		storageLayout = StorageOverlay.InventoryLayout.CENTERED_LARGE.name();
+		storageSplit = StorageOverlay.SplitMode.OFF.name();
 		save();
 	}
 

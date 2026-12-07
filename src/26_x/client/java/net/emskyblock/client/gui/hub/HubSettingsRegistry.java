@@ -70,6 +70,7 @@ public final class HubSettingsRegistry {
 		List<HubSettingRow> rows = new ArrayList<>();
 		rows.add(HubSettingRow.Cycle.ofNames(EMSkyblockTexts.OPTION_STORAGE_COLUMNS, config::storageColumns, config::setStorageColumns, new String[] {"Auto", "1", "2", "3", "4"}));
 		rows.add(HubSettingRow.Cycle.ofEnum(EMSkyblockTexts.OPTION_STORAGE_LAYOUT, config::storageLayout, config::setStorageLayout, StorageOverlay.InventoryLayout.class, layout -> Component.translatable(layout.labelKey())));
+		rows.add(HubSettingRow.Cycle.ofEnum(EMSkyblockTexts.OPTION_STORAGE_SPLIT, config::storageSplit, config::setStorageSplit, StorageOverlay.SplitMode.class, mode -> Component.translatable(mode.labelKey())));
 		return rows;
 	}
 
