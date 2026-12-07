@@ -16,6 +16,7 @@ import net.emskyblock.client.gui.ui.UiText;
 import net.emskyblock.client.gui.ui.UiTextField;
 import net.emskyblock.client.gui.ui.UiTheme;
 import net.emskyblock.client.gui.hub.HubIcons;
+import net.emskyblock.client.skyblock.item.RarityHighlight;
 import net.emskyblock.client.util.EMSkyblockTexts;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -315,6 +316,7 @@ public final class StorageOverlay {
 					context.fill(cellX + 1, cellY + 1, cellX + SLOT - 1, cellY + SLOT - 1, UiTheme.fade(theme.accent(), 0.55F));
 				}
 				if (!(current && liveLoaded) && !stack.isEmpty()) {
+					RarityHighlight.draw(context, stack, cellX + 1, cellY + 1, RarityHighlight.Place.STORAGE);
 					context.item(stack, cellX + 1, cellY + 1);
 					context.itemDecorations(font, stack, cellX + 1, cellY + 1);
 					if (!current && mouseInPages && contains(mouseX, mouseY, cellX, cellY, SLOT, SLOT)) {

@@ -14,6 +14,7 @@ import net.emskyblock.client.EMSkyblockClient;
 import net.emskyblock.client.gui.ui.UiCodeFont;
 import net.emskyblock.client.gui.ui.UiFontFamily;
 import net.emskyblock.client.gui.ui.UiMotion;
+import net.emskyblock.client.skyblock.item.RarityHighlight;
 import net.emskyblock.client.util.AtomicFiles;
 import net.fabricmc.loader.api.FabricLoader;
 import org.jspecify.annotations.Nullable;
@@ -62,6 +63,15 @@ public final class EMSkyblockConfig {
 	// ---- HUD ------------------------------------------------------------------------------------
 	/** Where each HUD element is, by its config key; elements without an entry use their defaults. */
 	private Map<String, HudLayoutEntry> hudLayout = new LinkedHashMap<>();
+
+	// ---- item rarity ---------------------------------------------------------------------------------
+	private Boolean rarityHighlight = Boolean.TRUE;
+	private String rarityStyle = RarityHighlight.Style.OUTLINE_BACKGROUND.name();
+	/** How strong the background styles are, in percent. */
+	private Integer rarityOpacity = 45;
+	private Boolean rarityInInventories = Boolean.TRUE;
+	private Boolean rarityInHotbar = Boolean.TRUE;
+	private Boolean rarityInStorage = Boolean.TRUE;
 
 	// ---- storage ---------------------------------------------------------------------------------
 	private Boolean storageOverlay = Boolean.TRUE;
@@ -324,6 +334,72 @@ public final class EMSkyblockConfig {
 
 	public void setHudLayout(String key, int x, int y, int scale, int opacity) {
 		hudLayout().put(key, new HudLayoutEntry(x, y, scale, opacity));
+		save();
+	}
+
+	// ---- item rarity ---------------------------------------------------------------------------------
+
+	public boolean rarityHighlight() {
+		return rarityHighlight == null || rarityHighlight;
+	}
+
+	public void setRarityHighlight(boolean on) {
+		rarityHighlight = on;
+		save();
+	}
+
+	public RarityHighlight.Style rarityStyle() {
+		return RarityHighlight.Style.byName(rarityStyle);
+	}
+
+	public void setRarityStyle(RarityHighlight.Style style) {
+		rarityStyle = style.name();
+		save();
+	}
+
+	public int rarityOpacity() {
+		return clamp(rarityOpacity == null ? 45 : rarityOpacity, 10, 100);
+	}
+
+	public void setRarityOpacity(int percent) {
+		rarityOpacity = clamp(percent, 10, 100);
+		save();
+	}
+
+	public boolean rarityInInventories() {
+		return rarityInInventories == null || rarityInInventories;
+	}
+
+	public void setRarityInInventories(boolean on) {
+		rarityInInventories = on;
+		save();
+	}
+
+	public boolean rarityInHotbar() {
+		return rarityInHotbar == null || rarityInHotbar;
+	}
+
+	public void setRarityInHotbar(boolean on) {
+		rarityInHotbar = on;
+		save();
+	}
+
+	public boolean rarityInStorage() {
+		return rarityInStorage == null || rarityInStorage;
+	}
+
+	public void setRarityInStorage(boolean on) {
+		rarityInStorage = on;
+		save();
+	}
+
+	public void resetRarity() {
+		rarityHighlight = Boolean.TRUE;
+		rarityStyle = RarityHighlight.Style.OUTLINE_BACKGROUND.name();
+		rarityOpacity = 45;
+		rarityInInventories = Boolean.TRUE;
+		rarityInHotbar = Boolean.TRUE;
+		rarityInStorage = Boolean.TRUE;
 		save();
 	}
 

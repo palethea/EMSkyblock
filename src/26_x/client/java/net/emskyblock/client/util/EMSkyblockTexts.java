@@ -92,6 +92,13 @@ public final class EMSkyblockTexts {
 	public static final String FEATURE_STORAGE = "emskyblock.feature.storage";
 	public static final String FEATURE_STORAGE_DESC = "emskyblock.feature.storage.desc";
 	public static final String OPTION_STORAGE_COLUMNS = "emskyblock.option.storage.columns";
+	public static final String FEATURE_RARITY = "emskyblock.feature.rarity";
+	public static final String FEATURE_RARITY_DESC = "emskyblock.feature.rarity.desc";
+	public static final String OPTION_RARITY_STYLE = "emskyblock.option.rarity.style";
+	public static final String OPTION_RARITY_OPACITY = "emskyblock.option.rarity.opacity";
+	public static final String OPTION_RARITY_INVENTORIES = "emskyblock.option.rarity.inventories";
+	public static final String OPTION_RARITY_HOTBAR = "emskyblock.option.rarity.hotbar";
+	public static final String OPTION_RARITY_STORAGE = "emskyblock.option.rarity.storage";
 
 	private EMSkyblockTexts() {
 	}

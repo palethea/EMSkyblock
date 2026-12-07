@@ -32,6 +32,7 @@ public final class DevChecks {
 	private static int stepIndex;
 	private static int stepTicks;
 	private static int passed;
+	private static boolean grabbedReported;
 	private static int failed;
 
 	private DevChecks() {
@@ -97,6 +98,11 @@ public final class DevChecks {
 		}
 		if (++worldTicks < WORLD_SETTLE_TICKS) {
 			return;
+		}
+		// The developer's cursor must stay free the whole run, also after screens close.
+		if (BackgroundLaunch.active() && client.mouseHandler.isMouseGrabbed() && !grabbedReported) {
+			grabbedReported = true;
+			check(false, "the mouse stays free during the checks (grabbed at step " + stepIndex + ")");
 		}
 		if (stepIndex >= STEPS.size()) {
 			EMSkyblockClient.LOGGER.info("EMSkyblock checks: {} passed, {} failed", passed, failed);

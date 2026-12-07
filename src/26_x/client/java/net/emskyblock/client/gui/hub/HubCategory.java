@@ -4,6 +4,7 @@ import net.emskyblock.client.util.EMSkyblockTexts;
 
 /** A set of settings rows in {@link HubSettingsRegistry}, shown in a feature's sheet. */
 public enum HubCategory {
+	RARITY(EMSkyblockTexts.FEATURE_RARITY),
 	STORAGE(EMSkyblockTexts.FEATURE_STORAGE),
 	MENUS(EMSkyblockTexts.UI_MENUS_TITLE);
 

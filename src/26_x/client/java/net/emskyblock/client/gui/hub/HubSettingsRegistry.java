@@ -10,6 +10,7 @@ import net.emskyblock.client.EMSkyblockClient;
 import net.emskyblock.client.config.EMSkyblockConfig;
 import net.emskyblock.client.gui.ui.UiFontFamily;
 import net.emskyblock.client.gui.ui.UiMotion;
+import net.emskyblock.client.skyblock.item.RarityHighlight;
 import net.emskyblock.client.util.EMSkyblockTexts;
 import net.minecraft.network.chat.Component;
 
@@ -21,6 +22,7 @@ public final class HubSettingsRegistry {
 	);
 
 	static {
+		ROWS.put(HubCategory.RARITY, HubSettingsRegistry::rarityRows);
 		ROWS.put(HubCategory.STORAGE, HubSettingsRegistry::storageRows);
 		ROWS.put(HubCategory.MENUS, HubSettingsRegistry::menuRows);
 	}
@@ -39,6 +41,7 @@ public final class HubSettingsRegistry {
 		return () -> {
 			EMSkyblockConfig config = config();
 			switch (category) {
+				case RARITY -> config.resetRarity();
 				case STORAGE -> config.resetStorage();
 				case MENUS -> config.resetMenuSettings();
 			}
@@ -48,6 +51,17 @@ public final class HubSettingsRegistry {
 
 	private static EMSkyblockConfig config() {
 		return EMSkyblockClient.config();
+	}
+
+	private static List<HubSettingRow> rarityRows(Runnable refresh) {
+		EMSkyblockConfig config = config();
+		List<HubSettingRow> rows = new ArrayList<>();
+		rows.add(HubSettingRow.Cycle.ofEnum(EMSkyblockTexts.OPTION_RARITY_STYLE, config::rarityStyle, config::setRarityStyle, RarityHighlight.Style.class, style -> Component.translatable(style.labelKey())));
+		rows.add(new HubSettingRow.Slider(EMSkyblockTexts.OPTION_RARITY_OPACITY, EMSkyblockTexts.SUFFIX_PERCENT, 10, 100, config::rarityOpacity, config::setRarityOpacity));
+		rows.add(new HubSettingRow.Toggle(EMSkyblockTexts.OPTION_RARITY_INVENTORIES, config::rarityInInventories, config::setRarityInInventories));
+		rows.add(new HubSettingRow.Toggle(EMSkyblockTexts.OPTION_RARITY_HOTBAR, config::rarityInHotbar, config::setRarityInHotbar));
+		rows.add(new HubSettingRow.Toggle(EMSkyblockTexts.OPTION_RARITY_STORAGE, config::rarityInStorage, config::setRarityInStorage));
+		return rows;
 	}
 
 	private static List<HubSettingRow> storageRows(Runnable refresh) {

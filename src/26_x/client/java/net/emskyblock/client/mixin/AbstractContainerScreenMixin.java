@@ -1,5 +1,6 @@
 package net.emskyblock.client.mixin;
 
+import net.emskyblock.client.skyblock.item.RarityHighlight;
 import net.emskyblock.client.skyblock.storage.StorageOverlay;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -51,10 +52,13 @@ public abstract class AbstractContainerScreenMixin extends Screen {
 	}
 
 	@Inject(method = "extractSlot", at = @At("HEAD"))
-	private void emskyblock$clipPageSlot(GuiGraphicsExtractor context, Slot slot, int mouseX, int mouseY, CallbackInfo ci) {
-		if (StorageOverlay.active(this) && StorageOverlay.isPageSlot(slot)) {
+	private void emskyblock$beforeSlot(GuiGraphicsExtractor context, Slot slot, int mouseX, int mouseY, CallbackInfo ci) {
+		boolean storage = StorageOverlay.active(this);
+		if (storage && StorageOverlay.isPageSlot(slot)) {
 			StorageOverlay.beginPageSlotClip(context);
 		}
+		// The storage overlay's own pages and inventory count as the storage overlay, every other screen as an inventory.
+		RarityHighlight.draw(context, slot.getItem(), slot.x, slot.y, storage ? RarityHighlight.Place.STORAGE : RarityHighlight.Place.INVENTORY);
 	}
 
 	@Inject(method = "extractSlot", at = @At("TAIL"))
