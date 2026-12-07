@@ -1,0 +1,12 @@
+{
+	"required": true,
+	"package": "net.emskyblock.client.versioned.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"client": [
+		"BackgroundWindowMixin",
+		"BackgroundWindowShowMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

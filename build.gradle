@@ -1,0 +1,161 @@
+plugins {
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+}
+
+// Each Minecraft version builds its own jar from the shared src/26_x code plus its version folder
+// (src/26_2 for 26.2), which holds the code that differs between versions.
+def mcTargets = [
+	"26.2": [
+		minecraftVersion: "26.2",
+		fabricApiVersion: "0.152.1+26.2",
+		mappingFile: "gradle/mappings/26.2-official-identity.tiny",
+		minecraftDependency: ">=26.2- <26.3-"
+	],
+	"26.3": [
+		minecraftVersion: "26.3",
+		fabricApiVersion: "0.161.0+26.3",
+		mappingFile: "gradle/mappings/26.3-official-identity.tiny",
+		minecraftDependency: ">=26.3- <26.4-"
+	]
+]
+// supported_mc_versions (gradle.properties) is the release and test matrix; the last entry is the default target.
+def supportedMcVersions = project.supported_mc_versions.toString().split(",")*.trim().findAll { it }
+supportedMcVersions.each { version ->
+	if (!mcTargets.containsKey(version)) {
+		throw new GradleException("supported_mc_versions lists '${version}', which has no build target in build.gradle")
+	}
+}
+def selectedVersion = findProperty("mcVersion")?.toString() ?: supportedMcVersions.last()
+def selected = mcTargets[selectedVersion]
+if (selected == null) {
+	throw new GradleException("Unsupported mcVersion '${selectedVersion}'. Use one of: ${mcTargets.keySet().join(', ')}")
+}
+def versionPath = "src/${selectedVersion.replace('.', '_')}"
+if (!file("${versionPath}/resources/emskyblock.versioned.mixins.json").isFile()) {
+	throw new GradleException("Missing ${versionPath}/resources/emskyblock.versioned.mixins.json for Minecraft ${selectedVersion}")
+}
+// UI snapshots (-PemskyblockUiSnapshot=true) open the menus, screenshot them into run/<mc>-ui/screenshots and quit.
+def uiSnapshot = findProperty("emskyblockUiSnapshot")?.toString()?.toBoolean() ?: false
+def runFolder = uiSnapshot ? "run/${selectedVersion}-ui" : "run/${selectedVersion}"
+def javaVersion = 25
+def loaderVersion = "0.19.5"
+def minLoaderVersion = "0.19.3"
+
+// Release builds (-PemskyblockRelease=true) use the plain mod_version. Every other build is tagged with the
+// commit it was built from, e.g. 0.1.0+dev.1f39bdd (+ ".dirty" with uncommitted changes), so a jar in
+// a test instance or crash report can be traced back to its exact source.
+def devBuildMetadata = {
+	try {
+		def commit = providers.exec {
+			commandLine "git", "rev-parse", "--short", "HEAD"
+		}.standardOutput.asText.get().trim()
+		def dirty = !providers.exec {
+			commandLine "git", "status", "--porcelain", "--untracked-files=no"
+		}.standardOutput.asText.get().trim().isEmpty()
+		return "dev.${commit}${dirty ? '.dirty' : ''}"
+	} catch (Exception ignored) {
+		return "dev.unknown"
+	}
+}
+def releaseBuild = findProperty("emskyblockRelease")?.toString()?.toBoolean() ?: false
+version = releaseBuild ? project.mod_version : "${project.mod_version}+${devBuildMetadata()}"
+group = project.maven_group
+
+loom {
+	splitEnvironmentSourceSets()
+	noIntermediateMappings()
+
+	mods {
+		"emskyblock" {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+
+	runs {
+		client {
+			// One run folder per version, so their options and worlds stay apart; UI snapshots get their own.
+			runDir runFolder
+		}
+	}
+}
+
+sourceSets {
+	main {
+		resources.srcDirs = ["src/main/resources", "src/26_x/resources", "${versionPath}/resources"]
+	}
+	client {
+		java.srcDirs = ["src/26_x/client/java", "${versionPath}/client/java"]
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${selected.minecraftVersion}"
+	mappings loom.layered {
+		mappings(file(selected.mappingFile)) {
+			fallbackNamespaces("official", "named")
+		}
+	}
+	modImplementation "net.fabricmc:fabric-loader:${loaderVersion}"
+	modImplementation "net.fabricmc.fabric-api:fabric-api:${selected.fabricApiVersion}"
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+	inputs.property "minecraft_dependency", selected.minecraftDependency
+	inputs.property "minecraft_description", selectedVersion
+	inputs.property "java_version", javaVersion
+	inputs.property "loader_version", minLoaderVersion
+
+	filesMatching("fabric.mod.json") {
+		expand(
+			"version": version,
+			"minecraft_dependency": selected.minecraftDependency,
+			"minecraft_description": selectedVersion,
+			"java_version": javaVersion,
+			"loader_version": minLoaderVersion
+		)
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = javaVersion
+	javaCompiler = javaToolchains.compilerFor {
+		languageVersion = JavaLanguageVersion.of(25)
+	}
+}
+
+java {
+	withSourcesJar()
+	sourceCompatibility = JavaVersion.toVersion(javaVersion)
+	targetCompatibility = JavaVersion.toVersion(javaVersion)
+}
+
+tasks.matching { it.name == "remapSourcesJar" }.configureEach {
+	enabled = false
+}
+
+tasks.named("runClient").configure {
+	// Test launches are muted: master volume 0 in the run's options.txt. Snapshot runs also skip the
+	// first-launch accessibility screen.
+	doFirst {
+		def options = file("${runFolder}/options.txt")
+		options.parentFile.mkdirs()
+		def set = ["soundCategory_master": "0.0"] + (uiSnapshot ? ["onboardAccessibility": "false"] : [:])
+		def lines = options.isFile() ? options.readLines().findAll { line -> !set.keySet().any { line.startsWith(it + ":") } } : []
+		options.text = (lines + set.collect { "${it.key}:${it.value}" }).join("\n") + "\n"
+	}
+	if (uiSnapshot) {
+		// In the background: the window stays hidden and never takes focus.
+		jvmArgs "-Demskyblock.backgroundLaunch=true", "-Dfabric.noGui=true", "-Demskyblock.uiSnapshot=true"
+	}
+}
+
+tasks.named("remapJar") {
+	archiveFileName = "EMSkyblock-${selectedVersion}.jar"
+}
+
+tasks.named("jar") {
+	archiveClassifier.set("dev")
+}
