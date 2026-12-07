@@ -39,6 +39,8 @@ public final class PriceTooltip {
 	private static final Pattern GEMSTONE_GROUP = Pattern.compile("(?:^|\\s)([A-Za-z]+)\\s+Gemstones$");
 	/** Unfiltered Gemstone Sack tier rows: " Rough: 78,999 (78,999)". */
 	private static final Pattern GEMSTONE_TIER = Pattern.compile("^\\s*(Rough|Flawed|Fine):\\s*([0-9.,]+[kKmMbB]?)\\b");
+	/** Dungeon / Kuudra Essence reward icons: "Undead Essence x15", "Wither Essence x8", or "Wither Essence". */
+	private static final Pattern ESSENCE_ITEM = Pattern.compile("^([A-Za-z]+)\\s+Essence(?:\\s+x([0-9,]+))?$");
 
 	private PriceTooltip() {
 	}
@@ -88,6 +90,16 @@ public final class PriceTooltip {
 		List<String> lore = SkyblockItem.lore(stack);
 		boolean inSack = isSackContext(screenTitle, lore);
 		String neuId = resolveNeuId(stack, inSack);
+		long essenceCount = -1L;
+		if (neuId.isEmpty()) {
+			String hover = strip(stack.getHoverName().getString()).strip();
+			Matcher essence = ESSENCE_ITEM.matcher(hover);
+			if (essence.matches()) {
+				neuId = "ESSENCE_" + essence.group(1).toUpperCase(Locale.ROOT);
+				String qty = essence.group(2);
+				essenceCount = qty == null ? 1L : Math.max(1L, parseAbbreviatedLong(qty));
+			}
+		}
 
 		// Unfiltered Gemstone Sack slots group Rough, Flawed, and Fine into one icon without a single item ID.
 		if (neuId.isEmpty() && inSack && showBazaar) {
@@ -123,8 +135,9 @@ public final class PriceTooltip {
 
 		long sackCount = inSack ? parseSackCount(lore) : -1L;
 		long stackCount = Math.max(1, stack.getCount());
-		boolean multiplied = shift && (sackCount >= 0L || stackCount > 1L);
-		long multiplier = multiplied ? (sackCount >= 0L ? sackCount : stackCount) : 1L;
+		boolean isEssenceBundle = essenceCount > 1L;
+		boolean multiplied = isEssenceBundle || (shift && (sackCount >= 0L || stackCount > 1L));
+		long multiplier = isEssenceBundle ? essenceCount : multiplied ? (sackCount >= 0L ? sackCount : stackCount) : 1L;
 		String countTag = multiplied ? " (x" + formatCount(multiplier) + ")" : "";
 
 		List<Component> out = new ArrayList<>(6);

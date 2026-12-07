@@ -28,8 +28,11 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.Style;
@@ -61,19 +64,33 @@ public final class EstimatedValueOverlay {
 	private static final Pattern COINS_AMOUNT = Pattern.compile("([0-9][0-9.,]*[kKmMbB]?)\\s+Coins?\\b", Pattern.CASE_INSENSITIVE);
 	/** Standalone coin number on the last line of Hypixel's trade coin icon: "1,500,000" or "(1.5M)". */
 	private static final Pattern TRADE_LUMP_NUMBER = Pattern.compile("([0-9][0-9.,]*[kKmMbB]?)");
-	/** Dungeon / Kuudra essence reward icon: "Wither Essence x120". */
-	private static final Pattern ESSENCE_REWARD = Pattern.compile("^([A-Za-z]+)\\s+Essence\\s+x([0-9,]+)$");
+	/** Dungeon / Kuudra essence reward icon: "Wither Essence x120", "Undead Essence x12", or "Wither Essence". */
+	private static final Pattern ESSENCE_REWARD = Pattern.compile("^([A-Za-z]+)\\s+Essence(?:\\s+x([0-9,]+))?$");
 	/** Croesus / reward chest enchanted book lore: "Enchanted Book (Ultimate Wise I)". */
 	private static final Pattern CROESUS_BOOK = Pattern.compile("^Enchanted Book\\s*\\((.+?)\\s+([IVX]+|\\d+)\\)$");
 
 	private static final Set<String> REWARD_CHEST_TITLES = Set.of(
-		"Wood Chest", "Gold Chest", "Diamond Chest", "Emerald Chest", "Obsidian Chest", "Bedrock Chest",
-		"Free Chest", "Paid Chest", "Free Chest Chest", "Paid Chest Chest"
+		"Wood", "Wood Chest",
+		"Gold", "Gold Chest",
+		"Diamond", "Diamond Chest",
+		"Emerald", "Emerald Chest",
+		"Obsidian", "Obsidian Chest",
+		"Bedrock", "Bedrock Chest",
+		"Free", "Free Chest", "Free Chest Chest",
+		"Paid", "Paid Chest", "Paid Chest Chest"
+	);
+
+	private static final Map<String, String> KUUDRA_KEY_IDS = Map.of(
+		"Kuudra Key", "KUUDRA_TIER_KEY",
+		"Hot Kuudra Key", "KUUDRA_HOT_TIER_KEY",
+		"Burning Kuudra Key", "KUUDRA_BURNING_TIER_KEY",
+		"Fiery Kuudra Key", "KUUDRA_FIERY_TIER_KEY",
+		"Infernal Kuudra Key", "KUUDRA_INFERNAL_TIER_KEY"
 	);
 
 	private static final Set<String> IGNORED_CHEST_CONTROLS = Set.of(
-		"Open Reward Chest", "Close", "Go Back", "Reroll Chest", "Next Page", "Previous Page",
-		"Search", "Sort", "Filter", "Confirm", "Cancel"
+		"Open Reward Chest", "Close", "Go Back", "Reroll Chest", "Reroll Shard",
+		"Next Page", "Previous Page", "Search", "Sort", "Filter", "Confirm", "Cancel"
 	);
 
 	/** Non-storage Hypixel menus where showing a "Container Value" sum would just add up UI buttons/shop listings. */
@@ -184,8 +201,8 @@ public final class EstimatedValueOverlay {
 
 		// Priority 2: Dungeon / Kuudra Reward Chest or Croesus selector.
 		if (card == null && chestMenu != null && config.estValueChestProfit()) {
-			if (REWARD_CHEST_TITLES.contains(title)) {
-				ChestProfitSummary profit = analyzeRewardChest(chestMenu, title);
+			if (isRewardChestMenu(chestMenu, title)) {
+				ChestProfitSummary profit = analyzeRewardChest(chestMenu, normalizeChestTitle(title));
 				if (profit != null) {
 					card = buildChestProfitCard(profit, theme, compact);
 				}
@@ -572,6 +589,7 @@ public final class EstimatedValueOverlay {
 		int size = menu.getContainer().getContainerSize();
 		double openCost = 0.0;
 		boolean usesKey = false;
+		boolean foundOpenButton = false;
 		double lootValue = 0.0;
 		List<NamedValue> lootItems = new ArrayList<>();
 
@@ -584,26 +602,29 @@ public final class EstimatedValueOverlay {
 			if (name.isEmpty()) {
 				continue;
 			}
-			if (name.contains("Open Reward Chest")) {
+			if (name.contains("Open Reward Chest") || name.contains("Chest already opened")) {
+				foundOpenButton = true;
 				CostInfo cost = parseChestCost(SkyblockItem.lore(stack));
 				openCost = cost.totalCost;
 				usesKey = cost.usesKey;
 				continue;
 			}
-			if (IGNORED_CHEST_CONTROLS.contains(name)) {
+			// Slot 50 holds the Kismet Feather / Reroll button; never count controls or reroll items as loot.
+			if (i == 50 || IGNORED_CHEST_CONTROLS.contains(name) || name.startsWith("Reroll ")) {
 				continue;
 			}
 
-			// Check Essence icons ("Wither Essence x45").
+			// Check Essence icons ("Undead Essence x12", "Wither Essence x8", or "Wither Essence").
 			Matcher essence = ESSENCE_REWARD.matcher(name);
 			if (essence.matches()) {
 				String type = essence.group(1).toUpperCase(Locale.ROOT);
-				long count = parseLongPlain(essence.group(2));
+				String qtyRaw = essence.group(2);
+				long count = qtyRaw == null ? 1L : parseLongPlain(qtyRaw);
 				OptionalDouble unit = Prices.valuationPrice("ESSENCE_" + type);
 				if (count > 0 && unit.isPresent() && unit.getAsDouble() > 0.0) {
 					double val = unit.getAsDouble() * count;
 					lootValue += val;
-					lootItems.add(new NamedValue(name, val, 0xFFFFAA00));
+					lootItems.add(new NamedValue(name, val, 0xFFFF66FF));
 				}
 				continue;
 			}
@@ -619,7 +640,8 @@ public final class EstimatedValueOverlay {
 			}
 		}
 
-		if (lootItems.isEmpty() && openCost <= 0.0) {
+		// Always show the profit card once the reward chest contents/button have loaded, even when loot is 0 or negative profit.
+		if (!foundOpenButton && lootItems.isEmpty() && openCost <= 0.0) {
 			return null;
 		}
 		lootItems.sort(Comparator.comparingDouble(NamedValue::value).reversed());
@@ -639,7 +661,7 @@ public final class EstimatedValueOverlay {
 				continue;
 			}
 			List<String> lore = SkyblockItem.lore(stack);
-			CroesusChest parsed = parseCroesusChestLore(name, lore);
+			CroesusChest parsed = parseCroesusChestLore(normalizeChestTitle(name), lore);
 			if (parsed != null) {
 				chests.add(parsed);
 			}
@@ -705,7 +727,10 @@ public final class EstimatedValueOverlay {
 			}
 			if (line.contains("Kuudra Key")) {
 				usesKey = true;
-				String keyId = NeuRepo.idByName(line);
+				String keyId = KUUDRA_KEY_IDS.get(line);
+				if (keyId == null) {
+					keyId = NeuRepo.idByName(line);
+				}
 				if (keyId != null) {
 					total += Prices.valuationPrice(keyId).orElse(0.0);
 				}
@@ -718,7 +743,8 @@ public final class EstimatedValueOverlay {
 		Matcher essence = ESSENCE_REWARD.matcher(line);
 		if (essence.matches()) {
 			String type = essence.group(1).toUpperCase(Locale.ROOT);
-			long count = parseLongPlain(essence.group(2));
+			String qtyRaw = essence.group(2);
+			long count = qtyRaw == null ? 1L : parseLongPlain(qtyRaw);
 			return count > 0 ? Prices.valuationPrice("ESSENCE_" + type).orElse(0.0) * count : 0.0;
 		}
 		Matcher book = CROESUS_BOOK.matcher(line);
@@ -805,13 +831,32 @@ public final class EstimatedValueOverlay {
 			}
 			panelY = MARGIN + 26;
 		} else {
-			int leftSpace = leftPos - MARGIN * 2;
+			int leftEnd = leftPos - MARGIN;
 			int rightStart = leftPos + imageWidth + MARGIN;
+			// Push past small side buttons (such as EMUtils's deposit button or quick-action icons) docked directly next to the container.
+			for (GuiEventListener child : screen.children()) {
+				if (child instanceof AbstractWidget widget && widget.visible && widget.getWidth() > 0 && widget.getWidth() <= 60) {
+					int wx = widget.getX();
+					int wy = widget.getY();
+					int wRight = wx + widget.getWidth();
+					int wBottom = wy + widget.getHeight();
+					boolean verticallyNear = wBottom >= topPos - 4 && wy <= topPos + 180;
+					if (!verticallyNear) {
+						continue;
+					}
+					if (wx >= leftPos + imageWidth - 2 && wx <= rightStart + 8) {
+						rightStart = Math.max(rightStart, wRight + MARGIN);
+					} else if (wRight <= leftPos + 2 && wRight >= leftEnd - 8) {
+						leftEnd = Math.min(leftEnd, wx - MARGIN);
+					}
+				}
+			}
+			int leftSpace = leftEnd - MARGIN;
 			int rightSpace = screen.width - rightStart - MARGIN;
 
 			if (card.preferLeft() && leftSpace >= MIN_WIDTH) {
 				panelWidth = Math.min(desiredWidth, leftSpace);
-				panelX = leftPos - MARGIN - panelWidth;
+				panelX = leftEnd - panelWidth;
 			} else if (!card.preferLeft() && rightSpace >= MIN_WIDTH) {
 				panelWidth = Math.min(desiredWidth, rightSpace);
 				panelX = rightStart;
@@ -820,7 +865,7 @@ public final class EstimatedValueOverlay {
 				panelX = rightStart;
 			} else if (leftSpace >= 130) {
 				panelWidth = Math.min(desiredWidth, leftSpace);
-				panelX = leftPos - MARGIN - panelWidth;
+				panelX = leftEnd - panelWidth;
 			} else {
 				return;
 			}
@@ -1056,10 +1101,31 @@ public final class EstimatedValueOverlay {
 		return Prices.valuationPrice(neuId).orElse(0.0) * Math.max(1, stack.getCount());
 	}
 
+	private static boolean isRewardChestMenu(ChestMenu menu, String title) {
+		if (REWARD_CHEST_TITLES.contains(title)) {
+			return true;
+		}
+		int size = menu.getContainer().getContainerSize();
+		if (size >= 36) {
+			ItemStack slot31 = menu.getSlot(31).getItem();
+			if (!slot31.isEmpty()) {
+				String name = strip(slot31.getHoverName().getString()).strip();
+				if (name.contains("Open Reward Chest")) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	static String normalizeChestTitle(String title) {
+		String base = title.replace(" Chest Chest", "").replace(" Chest", "").strip();
+		return base.isEmpty() ? title : base + " Chest";
+	}
+
 	private static boolean isCroesusMenu(String title) {
 		return title.contains("Croesus")
-			|| title.startsWith("The Catacombs - ")
-			|| title.startsWith("Master Mode Catacombs - ")
+			|| title.contains("Catacombs - ")
 			|| title.startsWith("Kuudra - ");
 	}
 
@@ -1080,7 +1146,52 @@ public final class EstimatedValueOverlay {
 
 	private static String itemLabel(ItemStack stack) {
 		String raw = strip(stack.getHoverName().getString()).strip();
+		// Enchanted books all share the generic "Enchanted Book" hover name; resolve the actual enchantment name for clarity.
+		if ("Enchanted Book".equals(raw)) {
+			CompoundTag data = SkyblockItem.customData(stack);
+			CompoundTag ench = data.getCompoundOrEmpty("enchantments");
+			if (ench.keySet().size() == 1) {
+				String key = ench.keySet().iterator().next();
+				int level = ench.getIntOr(key, 0);
+				if (level > 0) {
+					return prettyBookName(key, level);
+				}
+			}
+			List<String> lore = SkyblockItem.lore(stack);
+			if (!lore.isEmpty() && !lore.getFirst().isBlank()) {
+				return lore.getFirst().strip();
+			}
+		}
 		return raw.isEmpty() ? SkyblockItem.neuId(stack) : raw;
+	}
+
+	private static String prettyBookName(String lowerKey, int level) {
+		String clean = lowerKey.startsWith("ultimate_") ? lowerKey.substring("ultimate_".length()) : lowerKey;
+		String[] parts = clean.split("_");
+		StringBuilder sb = new StringBuilder(clean.length() + 4);
+		for (String part : parts) {
+			if (part.isEmpty()) {
+				continue;
+			}
+			if (!sb.isEmpty()) {
+				sb.append(' ');
+			}
+			sb.append(Character.toUpperCase(part.charAt(0))).append(part.substring(1));
+		}
+		String roman = switch (level) {
+			case 1 -> "I";
+			case 2 -> "II";
+			case 3 -> "III";
+			case 4 -> "IV";
+			case 5 -> "V";
+			case 6 -> "VI";
+			case 7 -> "VII";
+			case 8 -> "VIII";
+			case 9 -> "IX";
+			case 10 -> "X";
+			default -> String.valueOf(level);
+		};
+		return sb.append(' ').append(roman).toString();
 	}
 
 	private static String formatValue(double coins, boolean compact) {

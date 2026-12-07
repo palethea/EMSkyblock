@@ -44,6 +44,9 @@ public final class PriceChecks {
 				Component.literal("1,250,000")
 			)));
 			checkEquals(1_250_000.0, EstimatedValueOverlay.parseTradeCoins(tradeCoins), "trade lump-sum coin parsing");
+			checkEquals("Gold Chest", EstimatedValueOverlay.normalizeChestTitle("Gold"), "bare Gold chest title normalizes");
+			checkEquals("Diamond Chest", EstimatedValueOverlay.normalizeChestTitle("Diamond"), "bare Diamond chest title normalizes");
+			checkEquals("Free Chest", EstimatedValueOverlay.normalizeChestTitle("Free Chest Chest"), "duplicate Kuudra Chest title normalizes");
 		}));
 
 		DevChecks.add(new DevChecks.Step("price tooltips and estimated item value", 0, 20 * 60, client -> Prices.bazaarCount() > 0 && Prices.lowestBinCount() > 0, client -> Prices.refresh(), client -> {
@@ -70,6 +73,12 @@ public final class PriceChecks {
 			List<Component> hypeLines = PriceTooltip.buildLines(hyperion, List.of(), null, false, true, true, Prices.AvgBinMode.BOTH, true, true);
 			check(hypeLines.stream().anyMatch(line -> line.getString().contains("Lowest BIN")), "auction item shows Lowest BIN");
 			check(hypeLines.stream().anyMatch(line -> line.getString().contains("Est. Value")), "upgraded item shows Estimated Value line");
+
+			// Dungeon Essence head with no SkyBlock ID still prices via Bazaar ESSENCE_UNDEAD x12.
+			ItemStack undeadEssence = new ItemStack(Items.PLAYER_HEAD, 1);
+			undeadEssence.set(DataComponents.CUSTOM_NAME, Component.literal("Undead Essence x12"));
+			List<Component> essenceLines = PriceTooltip.buildLines(undeadEssence, List.of(), "Gold", false, true, true, Prices.AvgBinMode.THREE_DAY, true, false);
+			check(essenceLines.stream().anyMatch(line -> line.getString().contains("Bazaar Buy (x12)")), "essence reward icon shows Bazaar Buy for full x12 bundle");
 		}));
 	}
 
