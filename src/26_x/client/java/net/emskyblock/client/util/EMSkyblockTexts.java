@@ -103,6 +103,29 @@ public final class EMSkyblockTexts {
 	public static final String OPTION_RARITY_INVENTORIES = "emskyblock.option.rarity.inventories";
 	public static final String OPTION_RARITY_HOTBAR = "emskyblock.option.rarity.hotbar";
 	public static final String OPTION_RARITY_STORAGE = "emskyblock.option.rarity.storage";
+	public static final String FEATURE_PRICES = "emskyblock.feature.prices";
+	public static final String FEATURE_PRICES_DESC = "emskyblock.feature.prices.desc";
+	public static final String OPTION_PRICES_BAZAAR = "emskyblock.option.prices.bazaar";
+	public static final String OPTION_PRICES_AUCTION = "emskyblock.option.prices.auction";
+	public static final String OPTION_PRICES_AVG_BIN = "emskyblock.option.prices.avg_bin";
+	public static final String OPTION_PRICES_ESTIMATED = "emskyblock.option.prices.estimated";
+	public static final String OPTION_PRICES_COMPACT = "emskyblock.option.prices.compact";
+	public static final String PRICE_BAZAAR_BUY = "emskyblock.price.bazaar_buy";
+	public static final String PRICE_BAZAAR_SELL = "emskyblock.price.bazaar_sell";
+	public static final String PRICE_LOWEST_BIN = "emskyblock.price.lowest_bin";
+	public static final String PRICE_AVG_BIN_1D = "emskyblock.price.avg_bin_1d";
+	public static final String PRICE_AVG_BIN_3D = "emskyblock.price.avg_bin_3d";
+	public static final String PRICE_ESTIMATED_VALUE = "emskyblock.price.estimated_value";
+	public static final String PRICE_NO_OFFERS = "emskyblock.price.no_offers";
+	public static final String PRICE_SHIFT_STACK = "emskyblock.price.shift_stack";
+	public static final String PRICE_SHIFT_SACK = "emskyblock.price.shift_sack";
+	public static final String FEATURE_ESTIMATED_VALUE = "emskyblock.feature.estimated_value";
+	public static final String FEATURE_ESTIMATED_VALUE_DESC = "emskyblock.feature.estimated_value.desc";
+	public static final String OPTION_EST_BREAKDOWN = "emskyblock.option.estimated_value.breakdown";
+	public static final String OPTION_EST_CONTAINER = "emskyblock.option.estimated_value.container";
+	public static final String OPTION_EST_CHEST_PROFIT = "emskyblock.option.estimated_value.chest_profit";
+	public static final String OPTION_EST_TRADE = "emskyblock.option.estimated_value.trade";
+	public static final String OPTION_EST_IGNORE_COSMETICS = "emskyblock.option.estimated_value.ignore_cosmetics";
 
 	private EMSkyblockTexts() {
 	}

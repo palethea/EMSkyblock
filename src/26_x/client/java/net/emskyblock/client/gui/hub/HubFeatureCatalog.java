@@ -27,6 +27,18 @@ public final class HubFeatureCatalog {
 			})
 		));
 		features.add(new HubFeature(
+			"prices", HubCategory.PRICES, HubFeature.Group.GENERAL, EMSkyblockTexts.FEATURE_PRICES, EMSkyblockTexts.FEATURE_PRICES_DESC,
+			HubFeature.Icon.TAG, new HubFeature.Toggle(config::priceTooltips, config::setPriceTooltips), null, null, false,
+			HubSettingsRegistry.resetAction(HubCategory.PRICES, () -> {
+			})
+		));
+		features.add(new HubFeature(
+			"estimated_value", HubCategory.ESTIMATED_VALUE, HubFeature.Group.GENERAL, EMSkyblockTexts.FEATURE_ESTIMATED_VALUE, EMSkyblockTexts.FEATURE_ESTIMATED_VALUE_DESC,
+			HubFeature.Icon.STAR, new HubFeature.Toggle(config::estValueEnabled, config::setEstValueEnabled), null, null, false,
+			HubSettingsRegistry.resetAction(HubCategory.ESTIMATED_VALUE, () -> {
+			})
+		));
+		features.add(new HubFeature(
 			"storage", HubCategory.STORAGE, HubFeature.Group.GENERAL, EMSkyblockTexts.FEATURE_STORAGE, EMSkyblockTexts.FEATURE_STORAGE_DESC,
 			HubFeature.Icon.BOX, new HubFeature.Toggle(config::storageOverlay, config::setStorageOverlay), null, null, false,
 			HubSettingsRegistry.resetAction(HubCategory.STORAGE, () -> {
