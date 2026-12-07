@@ -3,6 +3,8 @@
 	"package": "net.emskyblock.client.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"client": [
+		"AbstractContainerScreenMixin",
+		"ContainerScreenMixin",
 		"CreateWorldScreenInvoker",
 		"CustomDataAccessor"
 	],

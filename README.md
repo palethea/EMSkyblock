@@ -17,6 +17,10 @@ Requirements: [Fabric Loader](https://fabricmc.net/) 0.19.3 or newer, [Fabric AP
 
 `/emsb info` shows where EMSkyblock thinks you are (SkyBlock or not, the island, area, purse and bits) and what the item in your hand is and costs.
 
+## Storage overlay
+
+Open `/storage`, an ender chest page or a backpack and every page shows on one screen, NEU style. The open page works like the normal chest, clicking another page opens it, and the search lights up matching items. Pages you haven't opened yet show up once you open them, and are remembered per profile. It can be turned off, and its columns changed, in the Storage Overlay card.
+
 ## HUD
 
 Features with HUD elements can be moved, resized and faded in the **HUD Layout** editor: open it from its card in the settings, with `/emsb hud`, or with a key you set. Drag to move, hold Ctrl to snap, use the corner handle or the Size slider to resize, and Save.

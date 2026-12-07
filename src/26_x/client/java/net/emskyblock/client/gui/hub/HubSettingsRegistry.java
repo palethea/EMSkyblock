@@ -21,6 +21,7 @@ public final class HubSettingsRegistry {
 	);
 
 	static {
+		ROWS.put(HubCategory.STORAGE, HubSettingsRegistry::storageRows);
 		ROWS.put(HubCategory.MENUS, HubSettingsRegistry::menuRows);
 	}
 
@@ -38,6 +39,7 @@ public final class HubSettingsRegistry {
 		return () -> {
 			EMSkyblockConfig config = config();
 			switch (category) {
+				case STORAGE -> config.resetStorage();
 				case MENUS -> config.resetMenuSettings();
 			}
 			refresh.run();
@@ -46,6 +48,13 @@ public final class HubSettingsRegistry {
 
 	private static EMSkyblockConfig config() {
 		return EMSkyblockClient.config();
+	}
+
+	private static List<HubSettingRow> storageRows(Runnable refresh) {
+		EMSkyblockConfig config = config();
+		List<HubSettingRow> rows = new ArrayList<>();
+		rows.add(HubSettingRow.Cycle.ofNames(EMSkyblockTexts.OPTION_STORAGE_COLUMNS, config::storageColumns, config::setStorageColumns, new String[] {"Auto", "1", "2", "3", "4"}));
+		return rows;
 	}
 
 	/** How the menus look: theme, accent, fonts, layout and effects. */

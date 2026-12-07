@@ -80,6 +80,18 @@ public final class EMSkyblockTexts {
 	public static final String UI_HUD_EDITOR_SHOW_ALL = "emskyblock.ui.hud_editor.show_all";
 	public static final String UI_HUD_EDITOR_HIDE_ALL = "emskyblock.ui.hud_editor.hide_all";
 	public static final String KEY_OPEN_HUD_EDITOR = "key.emskyblock.open_hud_editor";
+	public static final String STORAGE_TITLE = "emskyblock.storage.title";
+	public static final String STORAGE_SEARCH = "emskyblock.storage.search";
+	public static final String STORAGE_EMPTY = "emskyblock.storage.empty";
+	public static final String STORAGE_NOT_LOADED = "emskyblock.storage.not_loaded";
+	public static final String STORAGE_INVENTORY = "emskyblock.storage.inventory";
+	public static final String STORAGE_ENDER_CHEST = "emskyblock.storage.ender_chest";
+	public static final String STORAGE_BACKPACKS = "emskyblock.storage.backpacks";
+	public static final String STORAGE_PAGE_ENDER_CHEST = "emskyblock.storage.page.ender_chest";
+	public static final String STORAGE_PAGE_BACKPACK = "emskyblock.storage.page.backpack";
+	public static final String FEATURE_STORAGE = "emskyblock.feature.storage";
+	public static final String FEATURE_STORAGE_DESC = "emskyblock.feature.storage.desc";
+	public static final String OPTION_STORAGE_COLUMNS = "emskyblock.option.storage.columns";
 
 	private EMSkyblockTexts() {
 	}

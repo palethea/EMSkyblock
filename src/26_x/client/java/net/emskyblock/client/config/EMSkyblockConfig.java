@@ -63,6 +63,11 @@ public final class EMSkyblockConfig {
 	/** Where each HUD element is, by its config key; elements without an entry use their defaults. */
 	private Map<String, HudLayoutEntry> hudLayout = new LinkedHashMap<>();
 
+	// ---- storage ---------------------------------------------------------------------------------
+	private Boolean storageOverlay = Boolean.TRUE;
+	/** Columns of pages in the storage overlay; 0 fits as many as the window allows, up to three. */
+	private Integer storageColumns = 0;
+
 	/** A HUD element's saved position, size and background opacity; any part may be missing. */
 	public record HudLayoutEntry(@Nullable Integer x, @Nullable Integer y, @Nullable Integer scale, @Nullable Integer opacity) {
 	}
@@ -319,6 +324,32 @@ public final class EMSkyblockConfig {
 
 	public void setHudLayout(String key, int x, int y, int scale, int opacity) {
 		hudLayout().put(key, new HudLayoutEntry(x, y, scale, opacity));
+		save();
+	}
+
+	// ---- storage ---------------------------------------------------------------------------------
+
+	public boolean storageOverlay() {
+		return storageOverlay == null || storageOverlay;
+	}
+
+	public void setStorageOverlay(boolean on) {
+		storageOverlay = on;
+		save();
+	}
+
+	public int storageColumns() {
+		return clamp(storageColumns == null ? 0 : storageColumns, 0, 4);
+	}
+
+	public void setStorageColumns(int columns) {
+		storageColumns = clamp(columns, 0, 4);
+		save();
+	}
+
+	public void resetStorage() {
+		storageOverlay = Boolean.TRUE;
+		storageColumns = 0;
 		save();
 	}
 
