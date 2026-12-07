@@ -14,7 +14,7 @@
   "entrypoints": {
     "client": ["net.emskyblock.client.EMSkyblockClient"]
   },
-  "mixins": ["emskyblock.versioned.mixins.json"],
+  "mixins": ["emskyblock.mixins.json", "emskyblock.versioned.mixins.json"],
   "depends": {
     "fabricloader": ">=${loader_version}",
     "minecraft": "${minecraft_dependency}",

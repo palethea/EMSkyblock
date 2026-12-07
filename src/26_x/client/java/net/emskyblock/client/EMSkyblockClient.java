@@ -3,10 +3,13 @@ package net.emskyblock.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.emskyblock.client.command.EMSkyblockCommand;
 import net.emskyblock.client.config.EMSkyblockConfig;
+import net.emskyblock.client.debug.DevChecks;
 import net.emskyblock.client.debug.UiSnapshot;
 import net.emskyblock.client.gui.settings.SettingsScreen;
 import net.emskyblock.client.gui.settings.SettingsWarmup;
 import net.emskyblock.client.gui.ui.UiClosingScreens;
+import net.emskyblock.client.skyblock.SkyblockChecks;
+import net.emskyblock.client.skyblock.SkyblockLocation;
 import net.emskyblock.client.util.EMSkyblockTexts;
 import net.emskyblock.client.versioned.VersionedFabric;
 import net.emskyblock.client.versioned.VersionedInput;
@@ -39,6 +42,8 @@ public final class EMSkyblockClient implements ClientModInitializer {
 		config = EMSkyblockConfig.load();
 		registerKeyMappings();
 		EMSkyblockCommand.register();
+		SkyblockLocation.register();
+		SkyblockChecks.register();
 		UiClosingScreens.register();
 		ClientTickEvents.END_CLIENT_TICK.register(EMSkyblockClient::tickClient);
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> config.flush());
@@ -56,9 +61,11 @@ public final class EMSkyblockClient implements ClientModInitializer {
 
 	private static void tickClient(Minecraft client) {
 		config.flushIfDue();
+		SkyblockLocation.tick(client);
 		SettingsWarmup.tick(client);
 		EMSkyblockCommand.tick(client);
 		UiSnapshot.tick(client);
+		DevChecks.tick(client);
 		while (openSettingsKey != null && openSettingsKey.consumeClick()) {
 			openSettings(client);
 		}

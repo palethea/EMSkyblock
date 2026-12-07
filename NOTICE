@@ -15,3 +15,6 @@ The settings UI font is Nunito, Copyright 2014 The Nunito Project Authors (https
 licensed under the SIL Open Font License, Version 1.1 (assets/emskyblock/font/nunito_ofl.txt). The bundled files
 are static instances of the variable font at weights 600, 800 and 900. The other bundled fonts are licensed under
 the SIL Open Font License, Version 1.1, each with its license next to it in assets/emskyblock/font.
+
+Bundles the Hypixel Mod API (https://github.com/HypixelDev/ModAPI and its Fabric mod), Copyright (c) Hypixel Inc.,
+licensed under the MIT License.
