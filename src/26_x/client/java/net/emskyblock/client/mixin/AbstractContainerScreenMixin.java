@@ -51,11 +51,17 @@ public abstract class AbstractContainerScreenMixin extends Screen {
 		}
 	}
 
-	@Inject(method = "extractSlot", at = @At("HEAD"))
+	@Inject(method = "extractSlot", at = @At("HEAD"), cancellable = true)
 	private void emskyblock$beforeSlot(GuiGraphicsExtractor context, Slot slot, int mouseX, int mouseY, CallbackInfo ci) {
 		boolean storage = StorageOverlay.active(this);
-		if (storage && StorageOverlay.isPageSlot(slot)) {
-			StorageOverlay.beginPageSlotClip(context);
+		if (storage) {
+			if (StorageOverlay.isHiddenSlot(slot)) {
+				ci.cancel();
+				return;
+			}
+			if (StorageOverlay.isPageSlot(slot)) {
+				StorageOverlay.beginPageSlotClip(context);
+			}
 		}
 		// The storage overlay's own pages and inventory count as the storage overlay, every other screen as an inventory.
 		RarityHighlight.draw(context, slot.getItem(), slot.x, slot.y, storage ? RarityHighlight.Place.STORAGE : RarityHighlight.Place.INVENTORY);

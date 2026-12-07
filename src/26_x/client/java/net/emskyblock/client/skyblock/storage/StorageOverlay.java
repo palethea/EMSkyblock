@@ -1,39 +1,58 @@
 package net.emskyblock.client.skyblock.storage;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.mojang.blaze3d.platform.NativeImage;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.WeakHashMap;
 import net.emskyblock.client.EMSkyblockClient;
+import net.emskyblock.client.config.EMSkyblockConfig;
+import net.emskyblock.client.gui.hub.HubIcons;
 import net.emskyblock.client.gui.ui.UiAnim;
 import net.emskyblock.client.gui.ui.UiIcons;
 import net.emskyblock.client.gui.ui.UiOpacity;
 import net.emskyblock.client.gui.ui.UiScrollArea;
 import net.emskyblock.client.gui.ui.UiShapes;
+import net.emskyblock.client.gui.ui.UiStyle;
 import net.emskyblock.client.gui.ui.UiText;
 import net.emskyblock.client.gui.ui.UiTextField;
 import net.emskyblock.client.gui.ui.UiTheme;
-import net.emskyblock.client.gui.hub.HubIcons;
+import net.emskyblock.client.mixin.GuiGraphicsAccessor;
+import net.emskyblock.client.skyblock.item.Rarity;
 import net.emskyblock.client.skyblock.item.RarityHighlight;
 import net.emskyblock.client.util.EMSkyblockTexts;
+import net.emskyblock.client.versioned.VersionedTextures;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.item.ItemModel;
+import net.minecraft.client.renderer.item.TrackingItemStackRenderState;
+import net.minecraft.client.renderer.state.gui.GuiItemRenderState;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemLore;
+import net.minecraft.world.item.component.ResolvableProfile;
+import org.joml.Matrix3x2f;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -42,17 +61,20 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>The open page stays the real chest: its slots are moved to where the page is drawn, and the player
  * inventory's slots to the inventory panel, so clicking, shift-clicking, dragging and number keys all work as
- * normal. The other pages are pictures from {@link StorageData}; clicking one opens it. The chest screen's slots
- * are laid out again every frame, as scrolling moves the open page.
+ * normal. The other pages are pictures from {@link StorageData}; clicking one opens it.
  *
  * <p>The overlay's state (scroll, search) is kept across the screens Hypixel opens for each page, so moving
  * between pages doesn't jump.
  */
 public final class StorageOverlay {
 	private static final int SLOT = 18;
+	private static final int GRID_COLUMNS = 9;
+	private static final int GRID_WIDTH = SLOT * GRID_COLUMNS;
+	private static final int GRID_MAX_ROWS = 6;
+	private static final int GRID_TEXTURE_HEIGHT = SLOT * GRID_MAX_ROWS;
 	private static final int PAGE_PADDING = 5;
 	private static final int PAGE_TITLE = 13;
-	private static final int PAGE_WIDTH = SLOT * 9 + PAGE_PADDING * 2;
+	private static final int PAGE_WIDTH = GRID_WIDTH + PAGE_PADDING * 2;
 	private static final int GAP = 6;
 	private static final int MARGIN = 8;
 	private static final int PANEL_PADDING = 10;
@@ -62,9 +84,10 @@ public final class StorageOverlay {
 	private static final int BOTTOM_PADDING = 8;
 	private static final int LABEL = 12;
 	private static final int BOTTOM_HEIGHT = BOTTOM_PADDING * 2 + LABEL + SLOT * 4 + 4;
-	private static final int BOTTOM_PANEL_WIDTH = SLOT * 9 + BOTTOM_PADDING * 2;
+	private static final int BOTTOM_PANEL_WIDTH = GRID_WIDTH + BOTTOM_PADDING * 2;
 	private static final int FADE = 8;
 	private static final int HIDDEN = -10000;
+	private static final int DIM_OVERLAY_COLOR = 0xA0101413;
 	/** Opening pages faster than this would send Hypixel commands it ignores. */
 	private static final long OPEN_COOLDOWN_MILLIS = 300L;
 
@@ -73,11 +96,60 @@ public final class StorageOverlay {
 	private static final UiScrollArea SCROLL = new UiScrollArea();
 	private static final UiTextField SEARCH = new UiTextField(TEXT_OWNER, 48);
 	private static final Map<ItemStack, String> SEARCH_TEXT = new IdentityHashMap<>();
+	private static final Identifier STONE_MODEL = Identifier.withDefaultNamespace("stone");
 
+	// Static labels & fallback icons cached once instead of allocated every frame.
+	private static final Component TITLE_TEXT = Component.translatable(EMSkyblockTexts.STORAGE_TITLE);
+	private static final Component EMPTY_TEXT = Component.translatable(EMSkyblockTexts.STORAGE_EMPTY);
+	private static final Component NOT_LOADED_TEXT = Component.translatable(EMSkyblockTexts.STORAGE_NOT_LOADED);
+	private static final Component SEARCH_PLACEHOLDER = Component.translatable(EMSkyblockTexts.STORAGE_SEARCH);
+	private static final Component INVENTORY_TEXT = Component.translatable(EMSkyblockTexts.STORAGE_INVENTORY);
+	private static final Component ENDER_CHEST_TEXT = Component.translatable(EMSkyblockTexts.STORAGE_ENDER_CHEST);
+	private static final Component BACKPACKS_TEXT = Component.translatable(EMSkyblockTexts.STORAGE_BACKPACKS);
+	private static final Component[] PAGE_NAMES = createPageNames();
+	private static @Nullable ItemStack enderChestIcon;
+	private static @Nullable ItemStack chestIcon;
+
+	// ----------
+	// Cached page metadata and static item render states
+	// Description: Caches per-page rarity colors, search bitmasks, and non-animated TrackingItemStackRenderStates so scrolling avoids per-frame model resolution and enchanted-glint GPU render passes.
+	// ----------
+	private static final Map<StorageData.Page, PageCache> PAGE_CACHES = new WeakHashMap<>();
+	private static final Map<ItemStack, CachedIcon> NAV_ICON_STATES = new IdentityHashMap<>();
+	private static @Nullable ItemModel cachedModelSentinel;
+	private static @Nullable ClientLevel cachedLevel;
+
+	// ----------
+	// Baked slot-grid and nav-cell textures
+	// Description: Replaces hundreds of per-cell fills and nine-slice blits with a single cached 9x6 slot-grid texture and a single cached 18x18 rounded nav-cell mask.
+	// ----------
+	private static @Nullable Identifier slotGridTexture;
+	private static int slotGridBorderKey;
+	private static int slotGridInnerKey;
+	private static @Nullable Identifier navCellTexture;
+	private static int navCellRadiusKey = -1;
+	private static int navCellScaleKey = -1;
+	private static int navCellTexSize;
+	private static int textureGeneration;
+
+	// Layout cache keys so scrolling reuses the existing Layout instead of rebuilding PageBox lists every frame.
 	private static @Nullable Layout layout;
+	private static int layoutScreenW = -1;
+	private static int layoutScreenH = -1;
+	private static int layoutColumns = -1;
+	private static int layoutCurrent = Integer.MIN_VALUE;
+	private static int layoutCurrentRows = -1;
+	private static StorageData.@Nullable Profile layoutProfile;
+	private static int layoutProfileRevision = -1;
+
 	private static int lastCurrentPage = -1;
 	private static long lastOpenMillis;
 	private static int openingPage = -1;
+	private static String lastRawQuery = "";
+	private static String cachedNormalizedQuery = "";
+
+	/** Reusable list of visible pages for the current frame. */
+	private static final List<VisiblePage> VISIBLE_PAGES = new ArrayList<>(StorageScreens.PAGES);
 
 	/** Where one page is drawn, in content coordinates (before scrolling). */
 	private record PageBox(int page, int x, int y, int width, int height, int rows, boolean loaded) {
@@ -89,6 +161,7 @@ public final class StorageOverlay {
 		int searchX, int searchY,
 		int navX, int navY, boolean nav,
 		int inventoryX, int inventoryY,
+		ScreenRectangle scrollScissor,
 		List<PageBox> pages, int contentHeight, int currentPage
 	) {
 		@Nullable PageBox box(int page) {
@@ -101,7 +174,179 @@ public final class StorageOverlay {
 		}
 	}
 
+	/** One page currently intersecting the scroll viewport, with row-level visibility bounds. */
+	private static final class VisiblePage {
+		PageBox box;
+		int x;
+		int y;
+		int gridX;
+		int gridY;
+		int firstRow;
+		int lastRow;
+		boolean current;
+		boolean hover;
+		StorageData.@Nullable Page remembered;
+		@Nullable PageCache cache;
+	}
+
+	/**
+	 * Static item render state for closed storage previews: preserves visual enchantment glint in the
+	 * atlas without marking the slot animated (which would otherwise evict and re-render every enchanted
+	 * item in its own GPU render pass every frame).
+	 */
+	private static final class StaticItemRenderState extends TrackingItemStackRenderState {
+		private @Nullable Object cachedIdentity;
+
+		@Override
+		public boolean isAnimated() {
+			return false;
+		}
+
+		@Override
+		public Object getModelIdentity() {
+			Object id = cachedIdentity;
+			if (id == null) {
+				id = super.getModelIdentity();
+				cachedIdentity = id;
+			}
+			return id;
+		}
+	}
+
+	private static final class CachedIcon {
+		StaticItemRenderState state;
+		boolean skinPending;
+
+		private CachedIcon(StaticItemRenderState state, boolean skinPending) {
+			this.state = state;
+			this.skinPending = skinPending;
+		}
+	}
+
+	/** Lazily computed per-page render metadata tied to one immutable {@link StorageData.Page} snapshot. */
+	private static final class PageCache {
+		private final StorageData.Page page;
+		private final int slotCount;
+		private final long nonEmptyMask;
+		private final long decoratedMask;
+		private int @Nullable [] rarityColors;
+		private @Nullable String @Nullable [] searchTexts;
+		private @Nullable String lastQuery;
+		private long matchMask;
+		private final @Nullable StaticItemRenderState[] itemStates;
+		private long pendingSkinMask;
+
+		private PageCache(StorageData.Page page) {
+			this.page = page;
+			this.slotCount = Math.min(64, page.rows() * GRID_COLUMNS);
+			long nonEmpty = 0L;
+			long decorated = 0L;
+			for (int i = 0; i < slotCount; i++) {
+				ItemStack stack = page.item(i);
+				if (!stack.isEmpty()) {
+					long bit = 1L << i;
+					nonEmpty |= bit;
+					if (stack.getCount() > 1 || stack.isBarVisible()) {
+						decorated |= bit;
+					}
+				}
+			}
+			this.nonEmptyMask = nonEmpty;
+			this.decoratedMask = decorated;
+			this.itemStates = new StaticItemRenderState[slotCount];
+		}
+
+		private int[] rarityColors() {
+			int[] colors = rarityColors;
+			if (colors != null) {
+				return colors;
+			}
+			colors = new int[slotCount];
+			long mask = nonEmptyMask;
+			while (mask != 0L) {
+				int cell = Long.numberOfTrailingZeros(mask);
+				mask &= mask - 1L;
+				Rarity rarity = RarityHighlight.rarity(page.item(cell));
+				if (rarity != null) {
+					colors[cell] = rarity.color() | 0xFF000000;
+				}
+			}
+			rarityColors = colors;
+			return colors;
+		}
+
+		private long matchMask(String query) {
+			if (query.isEmpty()) {
+				return 0L;
+			}
+			if (query.equals(lastQuery)) {
+				return matchMask;
+			}
+			@Nullable String[] texts = searchTexts;
+			if (texts == null) {
+				texts = new String[slotCount];
+				long mask = nonEmptyMask;
+				while (mask != 0L) {
+					int cell = Long.numberOfTrailingZeros(mask);
+					mask &= mask - 1L;
+					texts[cell] = searchText(page.item(cell));
+				}
+				searchTexts = texts;
+			}
+			long matched = 0L;
+			long mask = nonEmptyMask;
+			while (mask != 0L) {
+				int cell = Long.numberOfTrailingZeros(mask);
+				mask &= mask - 1L;
+				String text = texts[cell];
+				if (text != null && text.contains(query)) {
+					matched |= 1L << cell;
+				}
+			}
+			lastQuery = query;
+			matchMask = matched;
+			return matched;
+		}
+
+		private @Nullable StaticItemRenderState itemState(Minecraft client, int cell) {
+			long bit = 1L << cell;
+			StaticItemRenderState state = itemStates[cell];
+			if (state != null) {
+				if ((pendingSkinMask & bit) == 0L) {
+					return state;
+				}
+				ItemStack stack = page.item(cell);
+				ResolvableProfile profile = stack.get(DataComponents.PROFILE);
+				if (profile != null && !client.playerSkinRenderCache().lookup(profile).isDone()) {
+					return state;
+				}
+				pendingSkinMask &= ~bit;
+			}
+			ItemStack stack = page.item(cell);
+			if (stack.isEmpty()) {
+				return null;
+			}
+			ResolvableProfile profile = stack.get(DataComponents.PROFILE);
+			if (profile != null && !client.playerSkinRenderCache().lookup(profile).isDone()) {
+				pendingSkinMask |= bit;
+			}
+			StaticItemRenderState resolved = resolveStaticState(client, stack);
+			itemStates[cell] = resolved;
+			return resolved;
+		}
+	}
+
 	private StorageOverlay() {
+	}
+
+	private static Component[] createPageNames() {
+		Component[] names = new Component[StorageScreens.PAGES];
+		for (int page = 0; page < StorageScreens.PAGES; page++) {
+			names[page] = StorageScreens.isEnderChest(page)
+				? Component.translatable(EMSkyblockTexts.STORAGE_PAGE_ENDER_CHEST, StorageScreens.number(page))
+				: Component.translatable(EMSkyblockTexts.STORAGE_PAGE_BACKPACK, StorageScreens.number(page));
+		}
+		return names;
 	}
 
 	/** Whether the overlay replaces this screen: it's a storage screen in SkyBlock and the feature is on. */
@@ -124,15 +369,34 @@ public final class StorageOverlay {
 		return Math.clamp(chosen > 0 ? Math.min(chosen, fit) : Math.min(3, fit), 1, 4);
 	}
 
-	/** Lays everything out for this frame and puts the chest's slots where they're drawn. */
+	/** Lays everything out for this screen and puts the chest's slots where they're drawn. */
 	public static void layout(ContainerScreen screen) {
+		Layout current = ensureLayout(screen);
+		placeSlots(screen, current);
+	}
+
+	private static Layout ensureLayout(ContainerScreen screen) {
 		Minecraft client = Minecraft.getInstance();
 		StorageScreens.Kind kind = StorageTracker.kind(screen);
 		StorageData.Profile profile = StorageData.current(client);
 		int current = kind.page();
 		ChestMenu menu = menu(screen);
-
+		int currentRows = current >= 0 ? StorageTracker.pageRows(menu) : 0;
 		int columns = columns(screen.width);
+		int revision = profile == null ? 0 : profile.revision();
+
+		Layout existing = layout;
+		if (existing != null
+			&& screen.width == layoutScreenW
+			&& screen.height == layoutScreenH
+			&& columns == layoutColumns
+			&& current == layoutCurrent
+			&& currentRows == layoutCurrentRows
+			&& profile == layoutProfile
+			&& revision == layoutProfileRevision) {
+			return existing;
+		}
+
 		int innerWidth = columns * PAGE_WIDTH + (columns - 1) * GAP + UiScrollArea.GUTTER;
 		int panelWidth = innerWidth + PANEL_PADDING * 2;
 		int panelHeight = Math.max(HEADER + SLOT * 2, screen.height - MARGIN * 2 - BOTTOM_HEIGHT - GAP);
@@ -156,7 +420,7 @@ public final class StorageOverlay {
 			int rows;
 			boolean loaded;
 			if (page == current) {
-				rows = StorageTracker.pageRows(menu);
+				rows = currentRows;
 				loaded = true;
 			} else if (remembered != null) {
 				rows = remembered.rows();
@@ -175,17 +439,28 @@ public final class StorageOverlay {
 			}
 		}
 		int contentHeight = y + rowHeight + FADE / 2;
+		int scrollX = panelX + PANEL_PADDING;
+		int scrollY = panelY + HEADER;
+		int scrollHeight = panelHeight - HEADER - PANEL_PADDING / 2;
 
-		SCROLL.setBounds(panelX + PANEL_PADDING, panelY + HEADER, innerWidth, panelHeight - HEADER - PANEL_PADDING / 2);
+		SCROLL.setBounds(scrollX, scrollY, innerWidth, scrollHeight);
 		SCROLL.setContentHeight(contentHeight);
 		Layout next = new Layout(
 			panelX, panelY, panelWidth, panelHeight,
 			panelX + panelWidth - PANEL_PADDING - SEARCH_WIDTH, panelY + (HEADER - SEARCH_HEIGHT) / 2,
 			panelX, bottomY, nav,
 			inventoryX, bottomY,
+			new ScreenRectangle(scrollX, scrollY, innerWidth, scrollHeight),
 			List.copyOf(boxes), contentHeight, current
 		);
 		layout = next;
+		layoutScreenW = screen.width;
+		layoutScreenH = screen.height;
+		layoutColumns = columns;
+		layoutCurrent = current;
+		layoutCurrentRows = currentRows;
+		layoutProfile = profile;
+		layoutProfileRevision = revision;
 
 		// A newly opened page scrolls into view.
 		if (current != lastCurrentPage) {
@@ -200,35 +475,51 @@ public final class StorageOverlay {
 				}
 			}
 		}
-		placeSlots(screen, next);
+		return next;
 	}
 
 	private static void placeSlots(ContainerScreen screen, Layout layout) {
 		ChestMenu menu = menu(screen);
 		PageBox current = layout.box(layout.currentPage());
 		int rows = StorageTracker.pageRows(menu);
+		int scrollX = SCROLL.x();
+		int scrollY = SCROLL.y();
+		int scrollBottom = scrollY + SCROLL.height();
+		int scrollOffset = SCROLL.offset();
+		int invLeft = layout.inventoryX() + BOTTOM_PADDING + 1;
+		int invTop = layout.inventoryY() + BOTTOM_PADDING + LABEL + 1;
+		int pageLeft = current == null ? 0 : scrollX + current.x() + PAGE_PADDING + 1;
+		int pageTop = current == null ? 0 : scrollY + current.y() - scrollOffset + PAGE_PADDING + PAGE_TITLE + 1;
+
 		for (Slot slot : menu.slots) {
 			int x = HIDDEN;
 			int y = HIDDEN;
 			if (slot.container instanceof Inventory) {
 				int index = slot.getContainerSlot();
-				int left = layout.inventoryX() + BOTTOM_PADDING + 1;
-				int top = layout.inventoryY() + BOTTOM_PADDING + LABEL + 1;
 				if (index >= 0 && index < 9) {
-					x = left + index * SLOT;
-					y = top + 3 * SLOT + 4;
+					x = invLeft + index * SLOT;
+					y = invTop + 3 * SLOT + 4;
 				} else if (index >= 9 && index < 36) {
-					x = left + (index - 9) % 9 * SLOT;
-					y = top + (index - 9) / 9 * SLOT;
+					x = invLeft + (index - 9) % GRID_COLUMNS * SLOT;
+					y = invTop + (index - 9) / GRID_COLUMNS * SLOT;
 				}
-			} else if (current != null && slot.index >= 9 && slot.index < 9 + rows * 9) {
+			} else if (current != null && slot.index >= 9 && slot.index < 9 + rows * GRID_COLUMNS) {
 				int cell = slot.index - 9;
-				x = SCROLL.x() + current.x() + PAGE_PADDING + cell % 9 * SLOT + 1;
-				y = SCROLL.y() + current.y() - SCROLL.offset() + PAGE_PADDING + PAGE_TITLE + cell / 9 * SLOT + 1;
+				int candidateY = pageTop + cell / GRID_COLUMNS * SLOT;
+				// Hide live slots scrolled completely outside the viewport so Minecraft skips extracting them.
+				if (candidateY + 16 > scrollY && candidateY < scrollBottom) {
+					x = pageLeft + cell % GRID_COLUMNS * SLOT;
+					y = candidateY;
+				}
 			}
 			slot.x = x;
 			slot.y = y;
 		}
+	}
+
+	/** Whether this slot is hidden (navigation row or scrolled-out live page slot) and should skip rendering. */
+	public static boolean isHiddenSlot(Slot slot) {
+		return slot.x == HIDDEN;
 	}
 
 	/** Whether the chest slot is one of the open page's, which scroll with it and are cut off at the edges. */
@@ -258,12 +549,21 @@ public final class StorageOverlay {
 
 	// ---- drawing --------------------------------------------------------------------------------
 
+	// ----------
+	// Layered storage overlay rendering
+	// Description: Draws visible storage pages in stratum-separated passes (cards, baked slot grids, titles, highlights, cached static items, decorations, search dim) with strict row-level culling to avoid GuiRenderState's O(N^2) intersection scan and maximize GPU draw-call batching.
+	// ----------
 	/** Draws everything but the live slots, which the chest screen draws on top afterwards. */
 	public static void render(ContainerScreen screen, GuiGraphicsExtractor context, int mouseX, int mouseY) {
-		ANIM.frame();
-		layout(screen);
-		Layout layout = StorageOverlay.layout;
 		Minecraft client = Minecraft.getInstance();
+		syncModelCache(client);
+
+		ANIM.frame();
+		Layout layout = ensureLayout(screen);
+		// Animate scroll before placing live slots so the open page never lags a frame behind while scrolling.
+		SCROLL.animate(ANIM, "storage-scroll", mouseX, mouseY);
+		placeSlots(screen, layout);
+
 		Font font = client.font;
 		UiTheme theme = UiTheme.current();
 		UiOpacity.reset();
@@ -271,68 +571,283 @@ public final class StorageOverlay {
 		ChestMenu menu = menu(screen);
 		boolean liveLoaded = StorageTracker.loaded(menu);
 
-		// The pages panel and its header.
+		// Pass 0: main panel and header.
 		UiShapes.shadow(context, layout.panelX(), layout.panelY(), layout.panelWidth(), layout.panelHeight(), 12, 14, theme.shadow());
 		UiShapes.roundedRect(context, layout.panelX(), layout.panelY(), layout.panelWidth(), layout.panelHeight(), 12, theme.panel());
-		UiText.drawCentered(context, font, Component.translatable(EMSkyblockTexts.STORAGE_TITLE), UiText.Size.BOLD, layout.panelX() + PANEL_PADDING + 2, layout.panelY() + HEADER / 2, theme.text());
+		UiText.drawCentered(context, font, TITLE_TEXT, UiText.Size.BOLD, layout.panelX() + PANEL_PADDING + 2, layout.panelY() + HEADER / 2, theme.text());
 		drawSearch(context, font, theme, layout);
 
-		SCROLL.animate(ANIM, "storage-scroll", mouseX, mouseY);
-		String query = SEARCH.text().strip().toLowerCase(Locale.ROOT);
-		ItemStack hovered = ItemStack.EMPTY;
-		SCROLL.begin(context);
-		if (layout.pages().isEmpty()) {
-			UiText.drawCentered(context, font, Component.translatable(EMSkyblockTexts.STORAGE_EMPTY), UiText.Size.BODY, SCROLL.x() + 4, SCROLL.y() + 20, theme.muted());
-		}
+		String query = normalizedQuery();
+		boolean searching = !query.isEmpty();
 		boolean mouseInPages = inPages(mouseX, mouseY);
+		int scrollX = SCROLL.x();
+		int scrollY = SCROLL.y();
+		int scrollBottom = scrollY + SCROLL.height();
+		int scrollOffset = SCROLL.offset();
+
+		// Collect visible pages and compute exact row-level visibility bounds + O(1) hovered item lookup.
+		VISIBLE_PAGES.clear();
+		ItemStack hovered = ItemStack.EMPTY;
 		for (PageBox box : layout.pages()) {
-			int x = SCROLL.x() + box.x();
-			int y = SCROLL.y() + box.y() - SCROLL.offset();
-			if (y + box.height() < SCROLL.y() || y > SCROLL.y() + SCROLL.height()) {
+			int x = scrollX + box.x();
+			int y = scrollY + box.y() - scrollOffset;
+			if (y + box.height() <= scrollY || y >= scrollBottom) {
 				continue;
 			}
 			boolean current = box.page() == layout.currentPage();
 			boolean hover = mouseInPages && !current && contains(mouseX, mouseY, x, y, box.width(), box.height());
-			int border = current ? theme.accent() : box.page() == openingPage ? UiTheme.fade(theme.accent(), 0.6F) : hover ? theme.line() : theme.border();
-			UiShapes.borderedRect(context, x, y, box.width(), box.height(), 8, UiTheme.mix(theme.surface(), theme.surfaceHover(), hover ? 1.0F : 0.0F), border);
-			UiText.drawCentered(context, font, pageName(box.page()), UiText.Size.LABEL, x + PAGE_PADDING + 1, y + PAGE_PADDING + PAGE_TITLE / 2 - 1, current ? theme.text() : theme.textSecondary());
 			int gridX = x + PAGE_PADDING;
 			int gridY = y + PAGE_PADDING + PAGE_TITLE;
-			if (!box.loaded()) {
-				UiShapes.roundedRect(context, gridX, gridY, SLOT * 9, SLOT, 4, theme.segmentBackground());
-				UiText.drawCentered(context, font, Component.translatable(EMSkyblockTexts.STORAGE_NOT_LOADED), UiText.Size.SMALL, gridX + 6, gridY + SLOT / 2, theme.muted());
-				continue;
-			}
+			int firstRow = Math.max(0, Math.floorDiv(scrollY - gridY, SLOT));
+			int lastRow = Math.min(box.rows() - 1, Math.floorDiv(scrollBottom - 1 - gridY, SLOT));
 			StorageData.Page remembered = profile == null ? null : profile.page(box.page());
-			for (int cell = 0; cell < box.rows() * 9; cell++) {
-				int cellX = gridX + cell % 9 * SLOT;
-				int cellY = gridY + cell / 9 * SLOT;
-				context.fill(cellX, cellY, cellX + SLOT, cellY + SLOT, theme.segmentBackground());
-				context.fill(cellX + 1, cellY + 1, cellX + SLOT - 1, cellY + SLOT - 1, UiTheme.mix(theme.segmentBackground(), theme.surfaceAlt(), 0.5F));
-				// The open page's items are the chest's own, drawn by the screen, unless they haven't arrived yet.
-				ItemStack stack = current && liveLoaded ? menu.getSlot(9 + cell).getItem() : remembered == null ? ItemStack.EMPTY : remembered.item(cell);
-				boolean match = !query.isEmpty() && !stack.isEmpty() && matches(stack, query);
-				if (match) {
-					context.fill(cellX + 1, cellY + 1, cellX + SLOT - 1, cellY + SLOT - 1, UiTheme.fade(theme.accent(), 0.55F));
-				}
-				if (!(current && liveLoaded) && !stack.isEmpty()) {
-					RarityHighlight.draw(context, stack, cellX + 1, cellY + 1, RarityHighlight.Place.STORAGE);
-					context.item(stack, cellX + 1, cellY + 1);
-					context.itemDecorations(font, stack, cellX + 1, cellY + 1);
-					if (!current && mouseInPages && contains(mouseX, mouseY, cellX, cellY, SLOT, SLOT)) {
-						hovered = stack;
-					}
-				}
-				if (!query.isEmpty() && !match && !stack.isEmpty() && !(current && liveLoaded)) {
-					context.fill(cellX + 1, cellY + 1, cellX + SLOT - 1, cellY + SLOT - 1, 0xA0101413);
+			PageCache cache = remembered == null ? null : pageCache(remembered);
+
+			VisiblePage visible = acquireVisiblePage(VISIBLE_PAGES.size());
+			visible.box = box;
+			visible.x = x;
+			visible.y = y;
+			visible.gridX = gridX;
+			visible.gridY = gridY;
+			visible.firstRow = firstRow;
+			visible.lastRow = lastRow;
+			visible.current = current;
+			visible.hover = hover;
+			visible.remembered = remembered;
+			visible.cache = cache;
+			VISIBLE_PAGES.add(visible);
+
+			if (hover && box.loaded() && remembered != null
+				&& contains(mouseX, mouseY, gridX, gridY, GRID_WIDTH, box.rows() * SLOT)) {
+				int cell = (mouseY - gridY) / SLOT * GRID_COLUMNS + (mouseX - gridX) / SLOT;
+				ItemStack stack = remembered.item(cell);
+				if (!stack.isEmpty()) {
+					hovered = stack;
 				}
 			}
 		}
+
+		SCROLL.begin(context);
+		if (layout.pages().isEmpty()) {
+			context.nextStratum();
+			UiText.drawCentered(context, font, EMPTY_TEXT, UiText.Size.BODY, scrollX + 4, scrollY + 20, theme.muted());
+		} else if (!VISIBLE_PAGES.isEmpty()) {
+			int gridBorderColor = theme.segmentBackground();
+			int gridInnerColor = UiTheme.mix(theme.segmentBackground(), theme.surfaceAlt(), 0.5F);
+			Identifier gridTex = slotGridTexture(gridBorderColor, gridInnerColor);
+			int opaqueWhite = UiOpacity.apply(0xFFFFFFFF);
+			int surface = theme.surface();
+			int surfaceHover = theme.surfaceHover();
+			int accent = theme.accent();
+			int openingBorder = UiTheme.fade(accent, 0.6F);
+			int hoverBorder = theme.line();
+			int normalBorder = theme.border();
+
+			// Pass 1: page cards, each in its own small stratum so nine-slice blits never cross-scan other pages.
+			for (int i = 0, n = VISIBLE_PAGES.size(); i < n; i++) {
+				VisiblePage vp = VISIBLE_PAGES.get(i);
+				context.nextStratum();
+				int border = vp.current ? accent : vp.box.page() == openingPage ? openingBorder : vp.hover ? hoverBorder : normalBorder;
+				UiShapes.borderedRect(context, vp.x, vp.y, vp.box.width(), vp.box.height(), 8, vp.hover ? surfaceHover : surface, border);
+			}
+
+			// Pass 2: baked slot grids (1 blit per loaded page, batched into 1 GPU draw call).
+			context.nextStratum();
+			for (int i = 0, n = VISIBLE_PAGES.size(); i < n; i++) {
+				VisiblePage vp = VISIBLE_PAGES.get(i);
+				if (vp.box.loaded() && vp.firstRow <= vp.lastRow) {
+					drawSlotGridSlice(context, gridTex, vp.gridX, vp.gridY, vp.firstRow, vp.lastRow, opaqueWhite);
+				}
+			}
+
+			// Pass 3: page titles and unloaded-page placeholders (skipped when scrolled outside viewport).
+			context.nextStratum();
+			for (int i = 0, n = VISIBLE_PAGES.size(); i < n; i++) {
+				VisiblePage vp = VISIBLE_PAGES.get(i);
+				int titleCenterY = vp.y + PAGE_PADDING + PAGE_TITLE / 2 - 1;
+				if (titleCenterY + PAGE_TITLE > scrollY && titleCenterY - PAGE_TITLE < scrollBottom) {
+					UiText.drawCentered(context, font, pageName(vp.box.page()), UiText.Size.LABEL, vp.x + PAGE_PADDING + 1, titleCenterY, vp.current ? theme.text() : theme.textSecondary());
+				}
+				if (!vp.box.loaded() && vp.gridY + SLOT > scrollY && vp.gridY < scrollBottom) {
+					UiShapes.roundedRect(context, vp.gridX, vp.gridY, GRID_WIDTH, SLOT, 4, gridBorderColor);
+					UiText.drawCentered(context, font, NOT_LOADED_TEXT, UiText.Size.SMALL, vp.gridX + 6, vp.gridY + SLOT / 2, theme.muted());
+				}
+			}
+
+			// Pass 4a: search match highlights (drawn under rarity highlights and items).
+			if (searching) {
+				int matchColor = UiTheme.fade(accent, 0.55F);
+				for (int i = 0, n = VISIBLE_PAGES.size(); i < n; i++) {
+					VisiblePage vp = VISIBLE_PAGES.get(i);
+					if (!vp.box.loaded() || vp.firstRow > vp.lastRow) {
+						continue;
+					}
+					boolean useLive = vp.current && liveLoaded;
+					if (useLive) {
+						for (int row = vp.firstRow; row <= vp.lastRow; row++) {
+							int cellY = vp.gridY + row * SLOT;
+							boolean started = false;
+							for (int col = 0; col < GRID_COLUMNS; col++) {
+								ItemStack stack = menu.getSlot(9 + row * GRID_COLUMNS + col).getItem();
+								if (!stack.isEmpty() && matches(stack, query)) {
+									if (!started) {
+										context.nextStratum();
+										started = true;
+									}
+									int cellX = vp.gridX + col * SLOT;
+									context.fill(cellX + 1, cellY + 1, cellX + SLOT - 1, cellY + SLOT - 1, matchColor);
+								}
+							}
+						}
+					} else if (vp.cache != null) {
+						long matchMask = vp.cache.matchMask(query);
+						if (matchMask == 0L) {
+							continue;
+						}
+						for (int row = vp.firstRow; row <= vp.lastRow; row++) {
+							int rowShift = row * GRID_COLUMNS;
+							int rowBits = (int) ((matchMask >>> rowShift) & 0x1FFL);
+							if (rowBits == 0) {
+								continue;
+							}
+							context.nextStratum();
+							int cellY = vp.gridY + row * SLOT;
+							while (rowBits != 0) {
+								int col = Integer.numberOfTrailingZeros(rowBits);
+								rowBits &= rowBits - 1;
+								int cellX = vp.gridX + col * SLOT;
+								context.fill(cellX + 1, cellY + 1, cellX + SLOT - 1, cellY + SLOT - 1, matchColor);
+							}
+						}
+					}
+				}
+			}
+
+			// Pass 4b: rarity highlights for non-live pages (1 single-quad blit/fill per highlighted slot).
+			if (RarityHighlight.enabled(RarityHighlight.Place.STORAGE)) {
+				EMSkyblockConfig config = EMSkyblockClient.config();
+				RarityHighlight.Style style = config.rarityStyle();
+				float opacity = config.rarityOpacity() / 100.0F;
+				for (int i = 0, n = VISIBLE_PAGES.size(); i < n; i++) {
+					VisiblePage vp = VISIBLE_PAGES.get(i);
+					if (!vp.box.loaded() || vp.firstRow > vp.lastRow || (vp.current && liveLoaded) || vp.cache == null || vp.cache.nonEmptyMask == 0L) {
+						continue;
+					}
+					int[] rarityColors = vp.cache.rarityColors();
+					long nonEmpty = vp.cache.nonEmptyMask;
+					for (int row = vp.firstRow; row <= vp.lastRow; row++) {
+						int rowShift = row * GRID_COLUMNS;
+						int rowBits = (int) ((nonEmpty >>> rowShift) & 0x1FFL);
+						if (rowBits == 0) {
+							continue;
+						}
+						boolean started = false;
+						int cellY = vp.gridY + row * SLOT + 1;
+						while (rowBits != 0) {
+							int col = Integer.numberOfTrailingZeros(rowBits);
+							rowBits &= rowBits - 1;
+							int color = rarityColors[rowShift + col];
+							if (color != 0) {
+								if (!started) {
+									context.nextStratum();
+									started = true;
+								}
+								RarityHighlight.drawStyle(context, color, vp.gridX + col * SLOT + 1, cellY, style, opacity);
+							}
+						}
+					}
+				}
+			}
+
+			// Pass 5: cached static item render states for non-live pages (batched into 1 atlas draw call).
+			GuiRenderState renderState = ((GuiGraphicsAccessor) context).emskyblock$guiRenderState();
+			Matrix3x2f itemPose = new Matrix3x2f(context.pose());
+			ScreenRectangle scrollScissor = layout.scrollScissor();
+			for (int i = 0, n = VISIBLE_PAGES.size(); i < n; i++) {
+				VisiblePage vp = VISIBLE_PAGES.get(i);
+				if (!vp.box.loaded() || vp.firstRow > vp.lastRow || (vp.current && liveLoaded) || vp.cache == null || vp.cache.nonEmptyMask == 0L) {
+					continue;
+				}
+				long nonEmpty = vp.cache.nonEmptyMask;
+				for (int row = vp.firstRow; row <= vp.lastRow; row++) {
+					int rowShift = row * GRID_COLUMNS;
+					int rowBits = (int) ((nonEmpty >>> rowShift) & 0x1FFL);
+					if (rowBits == 0) {
+						continue;
+					}
+					context.nextStratum();
+					int cellY = vp.gridY + row * SLOT + 1;
+					while (rowBits != 0) {
+						int col = Integer.numberOfTrailingZeros(rowBits);
+						rowBits &= rowBits - 1;
+						StaticItemRenderState state = vp.cache.itemState(client, rowShift + col);
+						if (state != null && !state.isEmpty()) {
+							renderState.addItem(new GuiItemRenderState(itemPose, state, vp.gridX + col * SLOT + 1, cellY, scrollScissor));
+						}
+					}
+				}
+			}
+
+			// Pass 6: item decorations only for slots with stack count > 1 or a durability bar.
+			for (int i = 0, n = VISIBLE_PAGES.size(); i < n; i++) {
+				VisiblePage vp = VISIBLE_PAGES.get(i);
+				if (!vp.box.loaded() || vp.firstRow > vp.lastRow || (vp.current && liveLoaded) || vp.cache == null || vp.cache.decoratedMask == 0L) {
+					continue;
+				}
+				long decorated = vp.cache.decoratedMask;
+				for (int row = vp.firstRow; row <= vp.lastRow; row++) {
+					int rowShift = row * GRID_COLUMNS;
+					int rowBits = (int) ((decorated >>> rowShift) & 0x1FFL);
+					if (rowBits == 0) {
+						continue;
+					}
+					context.nextStratum();
+					int cellY = vp.gridY + row * SLOT + 1;
+					while (rowBits != 0) {
+						int col = Integer.numberOfTrailingZeros(rowBits);
+						rowBits &= rowBits - 1;
+						context.itemDecorations(font, vp.remembered.item(rowShift + col), vp.gridX + col * SLOT + 1, cellY);
+					}
+				}
+			}
+
+			// Pass 7: search non-match dim overlay for non-live pages.
+			if (searching) {
+				for (int i = 0, n = VISIBLE_PAGES.size(); i < n; i++) {
+					VisiblePage vp = VISIBLE_PAGES.get(i);
+					if (!vp.box.loaded() || vp.firstRow > vp.lastRow || (vp.current && liveLoaded) || vp.cache == null) {
+						continue;
+					}
+					long dimMask = vp.cache.nonEmptyMask & ~vp.cache.matchMask(query);
+					if (dimMask == 0L) {
+						continue;
+					}
+					for (int row = vp.firstRow; row <= vp.lastRow; row++) {
+						int rowShift = row * GRID_COLUMNS;
+						int rowBits = (int) ((dimMask >>> rowShift) & 0x1FFL);
+						if (rowBits == 0) {
+							continue;
+						}
+						context.nextStratum();
+						int cellY = vp.gridY + row * SLOT;
+						while (rowBits != 0) {
+							int col = Integer.numberOfTrailingZeros(rowBits);
+							rowBits &= rowBits - 1;
+							int cellX = vp.gridX + col * SLOT;
+							context.fill(cellX + 1, cellY + 1, cellX + SLOT - 1, cellY + SLOT - 1, DIM_OVERLAY_COLOR);
+						}
+					}
+				}
+			}
+		}
+
+		// Pass 8: scroll fades, scrollbar, bottom panels, then fresh stratum for vanilla live slots.
+		context.nextStratum();
 		SCROLL.end(context, theme.panel(), FADE, UiTheme.fade(theme.text(), 0.25F), UiTheme.fade(theme.text(), 0.45F));
 
 		drawInventoryPanel(context, font, theme, layout);
 		if (layout.nav()) {
-			int navHover = drawNav(context, font, theme, layout, profile, mouseX, mouseY);
+			int navHover = drawNav(client, context, font, theme, layout, profile, mouseX, mouseY);
 			if (navHover >= 0) {
 				context.setTooltipForNextFrame(pageName(navHover), mouseX, mouseY);
 			}
@@ -340,19 +855,21 @@ public final class StorageOverlay {
 		if (!hovered.isEmpty() && menu.getCarried().isEmpty()) {
 			context.setTooltipForNextFrame(font, hovered, mouseX, mouseY);
 		}
+		context.nextStratum();
 	}
 
 	/** Dims the open page's items that don't match the search; drawn over the live slots. */
 	public static void renderAfterSlots(ContainerScreen screen, GuiGraphicsExtractor context) {
 		Layout layout = StorageOverlay.layout;
-		String query = SEARCH.text().strip().toLowerCase(Locale.ROOT);
+		String query = normalizedQuery();
 		if (layout == null || query.isEmpty()) {
 			return;
 		}
+		context.nextStratum();
 		beginPageSlotClip(context);
 		for (Slot slot : menu(screen).slots) {
 			if (isPageSlot(slot) && !slot.getItem().isEmpty() && !matches(slot.getItem(), query)) {
-				context.fill(slot.x, slot.y, slot.x + 16, slot.y + 16, 0xA0101413);
+				context.fill(slot.x, slot.y, slot.x + 16, slot.y + 16, DIM_OVERLAY_COLOR);
 			}
 		}
 		context.disableScissor();
@@ -363,55 +880,233 @@ public final class StorageOverlay {
 		int y = layout.searchY();
 		UiShapes.borderedRect(context, x, y, SEARCH_WIDTH, SEARCH_HEIGHT, 9, theme.surface(), SEARCH.focused() ? theme.accent() : theme.border());
 		UiIcons.draw(context, HubIcons.SEARCH, x + 7, y + SEARCH_HEIGHT / 2 - 4, 9, theme.textSecondary());
-		SEARCH.draw(context, font, theme, x + 20, y + SEARCH_HEIGHT / 2, SEARCH_WIDTH - 26, Component.translatable(EMSkyblockTexts.STORAGE_SEARCH));
+		SEARCH.draw(context, font, theme, x + 20, y + SEARCH_HEIGHT / 2, SEARCH_WIDTH - 26, SEARCH_PLACEHOLDER);
 	}
 
 	private static void drawInventoryPanel(GuiGraphicsExtractor context, Font font, UiTheme theme, Layout layout) {
 		int x = layout.inventoryX();
 		int y = layout.inventoryY();
+		context.nextStratum();
 		UiShapes.shadow(context, x, y, BOTTOM_PANEL_WIDTH, BOTTOM_HEIGHT, 10, 12, theme.shadow());
 		UiShapes.roundedRect(context, x, y, BOTTOM_PANEL_WIDTH, BOTTOM_HEIGHT, 10, theme.panel());
-		UiText.drawCentered(context, font, Component.translatable(EMSkyblockTexts.STORAGE_INVENTORY), UiText.Size.LABEL, x + BOTTOM_PADDING + 1, y + BOTTOM_PADDING + LABEL / 2 - 1, theme.textSecondary());
+		UiText.drawCentered(context, font, INVENTORY_TEXT, UiText.Size.LABEL, x + BOTTOM_PADDING + 1, y + BOTTOM_PADDING + LABEL / 2 - 1, theme.textSecondary());
+		int gridBorderColor = theme.segmentBackground();
+		int gridInnerColor = UiTheme.mix(theme.segmentBackground(), theme.surfaceAlt(), 0.5F);
+		Identifier gridTex = slotGridTexture(gridBorderColor, gridInnerColor);
+		int tint = UiOpacity.apply(0xFFFFFFFF);
+		int gridX = x + BOTTOM_PADDING;
 		int top = y + BOTTOM_PADDING + LABEL;
-		for (int row = 0; row < 4; row++) {
-			int rowY = top + row * SLOT + (row == 3 ? 4 : 0);
-			for (int col = 0; col < 9; col++) {
-				int cellX = x + BOTTOM_PADDING + col * SLOT;
-				context.fill(cellX, rowY, cellX + SLOT, rowY + SLOT, theme.segmentBackground());
-				context.fill(cellX + 1, rowY + 1, cellX + SLOT - 1, rowY + SLOT - 1, UiTheme.mix(theme.segmentBackground(), theme.surfaceAlt(), 0.5F));
-			}
-		}
+		context.nextStratum();
+		context.blit(RenderPipelines.GUI_TEXTURED, gridTex, gridX, top, 0.0F, 0.0F, GRID_WIDTH, SLOT * 3, GRID_WIDTH, SLOT * 3, GRID_WIDTH, GRID_TEXTURE_HEIGHT, tint);
+		context.blit(RenderPipelines.GUI_TEXTURED, gridTex, gridX, top + SLOT * 3 + 4, 0.0F, 0.0F, GRID_WIDTH, SLOT, GRID_WIDTH, SLOT, GRID_WIDTH, GRID_TEXTURE_HEIGHT, tint);
 	}
 
 	/** The page buttons: ender chest pages in one row, backpacks in two. Returns the hovered page, or -1. */
-	private static int drawNav(GuiGraphicsExtractor context, Font font, UiTheme theme, Layout layout, StorageData.@Nullable Profile profile, int mouseX, int mouseY) {
+	private static int drawNav(Minecraft client, GuiGraphicsExtractor context, Font font, UiTheme theme, Layout layout, StorageData.@Nullable Profile profile, int mouseX, int mouseY) {
 		int x = layout.navX();
 		int y = layout.navY();
+		context.nextStratum();
 		UiShapes.shadow(context, x, y, BOTTOM_PANEL_WIDTH, BOTTOM_HEIGHT, 10, 12, theme.shadow());
 		UiShapes.roundedRect(context, x, y, BOTTOM_PANEL_WIDTH, BOTTOM_HEIGHT, 10, theme.panel());
 		int hovered = -1;
-		UiText.drawCentered(context, font, Component.translatable(EMSkyblockTexts.STORAGE_ENDER_CHEST), UiText.Size.LABEL, x + BOTTOM_PADDING + 1, y + BOTTOM_PADDING + LABEL / 2 - 1, theme.textSecondary());
-		UiText.drawCentered(context, font, Component.translatable(EMSkyblockTexts.STORAGE_BACKPACKS), UiText.Size.LABEL, x + BOTTOM_PADDING + 1, navBackpackLabelY(layout) + LABEL / 2 - 1, theme.textSecondary());
+		UiText.drawCentered(context, font, ENDER_CHEST_TEXT, UiText.Size.LABEL, x + BOTTOM_PADDING + 1, y + BOTTOM_PADDING + LABEL / 2 - 1, theme.textSecondary());
+		UiText.drawCentered(context, font, BACKPACKS_TEXT, UiText.Size.LABEL, x + BOTTOM_PADDING + 1, navBackpackLabelY(layout) + LABEL / 2 - 1, theme.textSecondary());
+
+		float roundness = UiStyle.roundness();
+		int navRadius = roundness >= 1.0F ? 4 : Math.round(4 * roundness);
+		Identifier cellTex = navRadius > 0 ? navCellTexture(navRadius) : null;
+		int currentBg = UiTheme.fade(theme.accent(), 0.45F);
+		int hoverBg = theme.surfaceHover();
+		int normalBg = theme.segmentBackground();
+		int missingBg = UiTheme.fade(normalBg, 0.4F);
+
+		// Draw all 27 nav cell backgrounds in one batched stratum (1 quad each instead of 9 nine-slice quads).
+		context.nextStratum();
 		for (int page = 0; page < StorageScreens.PAGES; page++) {
 			int cellX = navCellX(layout, page);
 			int cellY = navCellY(layout, page);
 			boolean exists = page == layout.currentPage() || profile != null && profile.exists(page);
 			boolean current = page == layout.currentPage();
 			boolean hover = exists && contains(mouseX, mouseY, cellX, cellY, SLOT, SLOT);
-			int background = current ? UiTheme.fade(theme.accent(), 0.45F) : hover ? theme.surfaceHover() : theme.segmentBackground();
-			UiShapes.roundedRect(context, cellX, cellY, SLOT, SLOT, 4, exists ? background : UiTheme.fade(theme.segmentBackground(), 0.4F));
-			if (exists) {
-				ItemStack icon = profile == null ? ItemStack.EMPTY : profile.icon(page);
-				if (icon.isEmpty()) {
-					icon = new ItemStack(StorageScreens.isEnderChest(page) ? Items.ENDER_CHEST : Items.CHEST);
-				}
-				context.item(icon, cellX + 1, cellY + 1);
+			int color = UiOpacity.apply(exists ? (current ? currentBg : hover ? hoverBg : normalBg) : missingBg);
+			if (cellTex == null) {
+				context.fill(cellX, cellY, cellX + SLOT, cellY + SLOT, color);
+			} else {
+				context.blit(RenderPipelines.GUI_TEXTURED, cellTex, cellX, cellY, 0.0F, 0.0F, SLOT, SLOT, navCellTexSize, navCellTexSize, navCellTexSize, navCellTexSize, color);
 			}
 			if (hover) {
 				hovered = page;
 			}
 		}
+
+		// Draw existing page icons in a separate stratum using cached static render states.
+		context.nextStratum();
+		GuiRenderState renderState = ((GuiGraphicsAccessor) context).emskyblock$guiRenderState();
+		Matrix3x2f itemPose = new Matrix3x2f(context.pose());
+		for (int page = 0; page < StorageScreens.PAGES; page++) {
+			boolean exists = page == layout.currentPage() || profile != null && profile.exists(page);
+			if (!exists) {
+				continue;
+			}
+			ItemStack icon = profile == null ? ItemStack.EMPTY : profile.icon(page);
+			if (icon.isEmpty()) {
+				icon = defaultNavIcon(page);
+			}
+			StaticItemRenderState state = navIconState(client, icon);
+			if (!state.isEmpty()) {
+				renderState.addItem(new GuiItemRenderState(itemPose, state, navCellX(layout, page) + 1, navCellY(layout, page) + 1, null));
+			}
+		}
 		return hovered;
+	}
+
+	private static void drawSlotGridSlice(GuiGraphicsExtractor context, Identifier texture, int x, int gridY, int firstRow, int lastRow, int tint) {
+		for (int row = firstRow; row <= lastRow; ) {
+			int chunk = Math.min(GRID_MAX_ROWS, lastRow - row + 1);
+			int sliceHeight = chunk * SLOT;
+			context.blit(
+				RenderPipelines.GUI_TEXTURED, texture,
+				x, gridY + row * SLOT,
+				0.0F, 0.0F,
+				GRID_WIDTH, sliceHeight,
+				GRID_WIDTH, sliceHeight,
+				GRID_WIDTH, GRID_TEXTURE_HEIGHT,
+				tint
+			);
+			row += chunk;
+		}
+	}
+
+	private static Identifier slotGridTexture(int borderColor, int innerColor) {
+		if (slotGridTexture != null && slotGridBorderKey == borderColor && slotGridInnerKey == innerColor) {
+			return slotGridTexture;
+		}
+		Minecraft client = Minecraft.getInstance();
+		if (slotGridTexture != null) {
+			client.getTextureManager().release(slotGridTexture);
+		}
+		NativeImage image = new NativeImage(GRID_WIDTH, GRID_TEXTURE_HEIGHT, false);
+		for (int py = 0; py < GRID_TEXTURE_HEIGHT; py++) {
+			int ly = py % SLOT;
+			boolean borderY = ly == 0 || ly == SLOT - 1;
+			for (int px = 0; px < GRID_WIDTH; px++) {
+				int lx = px % SLOT;
+				boolean border = borderY || lx == 0 || lx == SLOT - 1;
+				image.setPixel(px, py, border ? borderColor : innerColor);
+			}
+		}
+		slotGridBorderKey = borderColor;
+		slotGridInnerKey = innerColor;
+		slotGridTexture = Identifier.fromNamespaceAndPath(EMSkyblockClient.MOD_ID, "storage/slot_grid_" + textureGeneration++);
+		client.getTextureManager().register(slotGridTexture, new DynamicTexture(() -> "EMSkyblock storage slot grid", image));
+		return slotGridTexture;
+	}
+
+	private static Identifier navCellTexture(int radius) {
+		int scale = Math.max(1, (int) Math.ceil(Minecraft.getInstance().getWindow().getGuiScale()));
+		if (navCellTexture != null && navCellRadiusKey == radius && navCellScaleKey == scale) {
+			return navCellTexture;
+		}
+		Minecraft client = Minecraft.getInstance();
+		if (navCellTexture != null) {
+			client.getTextureManager().release(navCellTexture);
+		}
+		int size = SLOT * scale;
+		float half = size * 0.5F;
+		float shapeRadius = Math.min(radius, SLOT / 2) * scale;
+		NativeImage image = new NativeImage(size, size, false);
+		for (int py = 0; py < size; py++) {
+			for (int px = 0; px < size; px++) {
+				float ax = Math.abs(px + 0.5F - half) - (half - shapeRadius);
+				float ay = Math.abs(py + 0.5F - half) - (half - shapeRadius);
+				float outside = (float) Math.sqrt(Math.max(ax, 0.0F) * Math.max(ax, 0.0F) + Math.max(ay, 0.0F) * Math.max(ay, 0.0F));
+				float distance = outside + Math.min(Math.max(ax, ay), 0.0F) - shapeRadius;
+				int alpha = Math.round(Math.clamp(0.5F - distance, 0.0F, 1.0F) * 255.0F);
+				image.setPixel(px, py, alpha <= 0 ? 0 : (alpha << 24) | 0xFFFFFF);
+			}
+		}
+		navCellRadiusKey = radius;
+		navCellScaleKey = scale;
+		navCellTexSize = size;
+		navCellTexture = Identifier.fromNamespaceAndPath(EMSkyblockClient.MOD_ID, "storage/nav_cell_" + textureGeneration++);
+		client.getTextureManager().register(navCellTexture, VersionedTextures.smoothTexture(() -> "EMSkyblock storage nav cell", image));
+		return navCellTexture;
+	}
+
+	private static void syncModelCache(Minecraft client) {
+		ItemModel sentinel = client.getModelManager().getItemModel(STONE_MODEL);
+		if (sentinel != cachedModelSentinel || client.level != cachedLevel) {
+			cachedModelSentinel = sentinel;
+			cachedLevel = client.level;
+			PAGE_CACHES.clear();
+			NAV_ICON_STATES.clear();
+		}
+	}
+
+	private static PageCache pageCache(StorageData.Page page) {
+		PageCache cache = PAGE_CACHES.get(page);
+		if (cache == null) {
+			cache = new PageCache(page);
+			PAGE_CACHES.put(page, cache);
+		}
+		return cache;
+	}
+
+	private static StaticItemRenderState resolveStaticState(Minecraft client, ItemStack stack) {
+		StaticItemRenderState state = new StaticItemRenderState();
+		client.getItemModelResolver().updateForTopItem(state, stack, ItemDisplayContext.GUI, client.level, client.player, 0);
+		return state;
+	}
+
+	private static ItemStack defaultNavIcon(int page) {
+		if (StorageScreens.isEnderChest(page)) {
+			if (enderChestIcon == null) {
+				enderChestIcon = new ItemStack(Items.ENDER_CHEST);
+			}
+			return enderChestIcon;
+		}
+		if (chestIcon == null) {
+			chestIcon = new ItemStack(Items.CHEST);
+		}
+		return chestIcon;
+	}
+
+	private static StaticItemRenderState navIconState(Minecraft client, ItemStack stack) {
+		CachedIcon cached = NAV_ICON_STATES.get(stack);
+		if (cached != null) {
+			if (!cached.skinPending) {
+				return cached.state;
+			}
+			ResolvableProfile profile = stack.get(DataComponents.PROFILE);
+			if (profile != null && !client.playerSkinRenderCache().lookup(profile).isDone()) {
+				return cached.state;
+			}
+			cached.state = resolveStaticState(client, stack);
+			cached.skinPending = false;
+			return cached.state;
+		}
+		if (NAV_ICON_STATES.size() > 128) {
+			NAV_ICON_STATES.clear();
+		}
+		ResolvableProfile profile = stack.get(DataComponents.PROFILE);
+		boolean pending = profile != null && !client.playerSkinRenderCache().lookup(profile).isDone();
+		StaticItemRenderState resolved = resolveStaticState(client, stack);
+		NAV_ICON_STATES.put(stack, new CachedIcon(resolved, pending));
+		return resolved;
+	}
+
+	private static final VisiblePage[] VISIBLE_POOL = createVisiblePool();
+
+	private static VisiblePage[] createVisiblePool() {
+		VisiblePage[] pool = new VisiblePage[StorageScreens.PAGES];
+		for (int i = 0; i < pool.length; i++) {
+			pool[i] = new VisiblePage();
+		}
+		return pool;
+	}
+
+	private static VisiblePage acquireVisiblePage(int index) {
+		return index < VISIBLE_POOL.length ? VISIBLE_POOL[index] : new VisiblePage();
 	}
 
 	private static int navBackpackLabelY(Layout layout) {
@@ -419,7 +1114,7 @@ public final class StorageOverlay {
 	}
 
 	private static int navCellX(Layout layout, int page) {
-		int column = StorageScreens.isEnderChest(page) ? page : (page - StorageScreens.ENDER_CHEST_PAGES) % 9;
+		int column = StorageScreens.isEnderChest(page) ? page : (page - StorageScreens.ENDER_CHEST_PAGES) % GRID_COLUMNS;
 		return layout.navX() + BOTTOM_PADDING + column * SLOT;
 	}
 
@@ -427,25 +1122,29 @@ public final class StorageOverlay {
 		if (StorageScreens.isEnderChest(page)) {
 			return layout.navY() + BOTTOM_PADDING + LABEL;
 		}
-		int row = (page - StorageScreens.ENDER_CHEST_PAGES) / 9;
+		int row = (page - StorageScreens.ENDER_CHEST_PAGES) / GRID_COLUMNS;
 		return navBackpackLabelY(layout) + LABEL + row * SLOT;
 	}
 
 	private static Component pageName(int page) {
-		return StorageScreens.isEnderChest(page)
-			? Component.translatable(EMSkyblockTexts.STORAGE_PAGE_ENDER_CHEST, StorageScreens.number(page))
-			: Component.translatable(EMSkyblockTexts.STORAGE_PAGE_BACKPACK, StorageScreens.number(page));
+		return PAGE_NAMES[page];
 	}
 
-	/** Whether the item's name or lore contains the search, ignoring case and formatting. */
-	static boolean matches(ItemStack stack, String query) {
-		if (stack.isEmpty()) {
-			return false;
+	private static String normalizedQuery() {
+		String raw = SEARCH.text();
+		if (raw.equals(lastRawQuery)) {
+			return cachedNormalizedQuery;
 		}
+		lastRawQuery = raw;
+		cachedNormalizedQuery = raw.strip().toLowerCase(Locale.ROOT);
+		return cachedNormalizedQuery;
+	}
+
+	private static String searchText(ItemStack stack) {
 		if (SEARCH_TEXT.size() > 4096) {
 			SEARCH_TEXT.clear();
 		}
-		String text = SEARCH_TEXT.computeIfAbsent(stack, item -> {
+		return SEARCH_TEXT.computeIfAbsent(stack, item -> {
 			StringBuilder builder = new StringBuilder(item.getHoverName().getString());
 			for (Component line : item.getOrDefault(DataComponents.LORE, ItemLore.EMPTY).lines()) {
 				builder.append('\n').append(line.getString());
@@ -453,7 +1152,14 @@ public final class StorageOverlay {
 			String plain = ChatFormatting.stripFormatting(builder.toString());
 			return plain == null ? "" : plain.toLowerCase(Locale.ROOT);
 		});
-		return text.contains(query);
+	}
+
+	/** Whether the item's name or lore contains the search, ignoring case and formatting. */
+	static boolean matches(ItemStack stack, String query) {
+		if (stack.isEmpty()) {
+			return false;
+		}
+		return searchText(stack).contains(query);
 	}
 
 	// ---- input ----------------------------------------------------------------------------------
@@ -525,7 +1231,8 @@ public final class StorageOverlay {
 				SEARCH.setFocused(false);
 				return true;
 			}
-			SEARCH.keyPressed(input, SEARCH_TEXT::clear);
+			SEARCH.keyPressed(input, () -> {
+			});
 			// Every other key stays in the search, so typing "e" doesn't close the screen.
 			return true;
 		}
@@ -576,11 +1283,23 @@ public final class StorageOverlay {
 
 	static void setSearchForChecks(String text) {
 		SEARCH.setText(text);
-		SEARCH_TEXT.clear();
+		lastRawQuery = "";
+		cachedNormalizedQuery = "";
 	}
 
 	static void resetForChecks() {
 		SCROLL.reset();
+		layout = null;
+		layoutScreenW = -1;
+		layoutScreenH = -1;
+		layoutColumns = -1;
+		layoutCurrent = Integer.MIN_VALUE;
+		layoutCurrentRows = -1;
+		layoutProfile = null;
+		layoutProfileRevision = -1;
+		PAGE_CACHES.clear();
+		NAV_ICON_STATES.clear();
+		SEARCH_TEXT.clear();
 		lastCurrentPage = -1;
 		lastOpenMillis = 0;
 		openingPage = -1;

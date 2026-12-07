@@ -9,6 +9,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -23,6 +24,14 @@ import org.jspecify.annotations.Nullable;
 public final class StorageTracker {
 	/** In the overview: a locked ender chest page, or a backpack slot with no backpack. */
 	private static final List<Item> EMPTY_PAGE_ITEMS = List.of(Items.STAINED_GLASS_PANE.red(), Items.STAINED_GLASS_PANE.brown(), Items.DYE.gray());
+
+	// ----------
+	// Cached screen title classification
+	// Description: Caches the parsed StorageScreens.Kind for the open ContainerScreen so per-slot mixin checks avoid running regex matching hundreds of times per frame.
+	// ----------
+	private static @Nullable ContainerScreen lastKindScreen;
+	private static @Nullable Component lastKindTitle;
+	private static StorageScreens.Kind lastKind = StorageScreens.Kind.NONE;
 
 	private StorageTracker() {
 	}
@@ -41,7 +50,15 @@ public final class StorageTracker {
 	}
 
 	public static StorageScreens.Kind kind(ContainerScreen screen) {
-		return StorageScreens.kind(ChatFormatting.stripFormatting(screen.getTitle().getString()));
+		Component title = screen.getTitle();
+		if (screen == lastKindScreen && title == lastKindTitle) {
+			return lastKind;
+		}
+		StorageScreens.Kind parsed = StorageScreens.kind(ChatFormatting.stripFormatting(title.getString()));
+		lastKindScreen = screen;
+		lastKindTitle = title;
+		lastKind = parsed;
+		return parsed;
 	}
 
 	/** Call every client tick. */
@@ -81,19 +98,25 @@ public final class StorageTracker {
 
 	private static void rememberPage(ChestMenu menu, int index, StorageData.Profile profile) {
 		int rows = pageRows(menu);
+		int count = rows * 9;
 		StorageData.Page old = profile.page(index);
 		boolean changed = old == null || old.rows() != rows;
-		List<ItemStack> items = new ArrayList<>(rows * 9);
-		for (int i = 0; i < rows * 9; i++) {
-			ItemStack stack = menu.getSlot(9 + i).getItem();
-			items.add(stack.copy());
-			if (!changed && !ItemStack.matches(old.item(i), stack)) {
-				changed = true;
+		if (!changed) {
+			for (int i = 0; i < count; i++) {
+				if (!ItemStack.matches(old.item(i), menu.getSlot(9 + i).getItem())) {
+					changed = true;
+					break;
+				}
 			}
 		}
-		if (changed) {
-			profile.setPage(index, new StorageData.Page(rows, items));
+		if (!changed) {
+			return;
 		}
+		List<ItemStack> items = new ArrayList<>(count);
+		for (int i = 0; i < count; i++) {
+			items.add(menu.getSlot(9 + i).getItem().copy());
+		}
+		profile.setPage(index, new StorageData.Page(rows, items));
 	}
 
 	private static void rememberOverview(ChestMenu menu, StorageData.Profile profile) {
