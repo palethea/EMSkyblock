@@ -21,6 +21,12 @@ public final class HubFeatureCatalog {
 		List<HubFeature> features = new ArrayList<>();
 		EMSkyblockConfig config = EMSkyblockClient.config();
 		features.add(new HubFeature(
+			"rarity", HubCategory.RARITY, HubFeature.Group.GENERAL, EMSkyblockTexts.FEATURE_RARITY, EMSkyblockTexts.FEATURE_RARITY_DESC,
+			HubFeature.Icon.GEM, new HubFeature.Toggle(config::rarityHighlight, config::setRarityHighlight), null, null, false,
+			HubSettingsRegistry.resetAction(HubCategory.RARITY, () -> {
+			})
+		));
+		features.add(new HubFeature(
 			"storage", HubCategory.STORAGE, HubFeature.Group.GENERAL, EMSkyblockTexts.FEATURE_STORAGE, EMSkyblockTexts.FEATURE_STORAGE_DESC,
 			HubFeature.Icon.BOX, new HubFeature.Toggle(config::storageOverlay, config::setStorageOverlay), null, null, false,
 			HubSettingsRegistry.resetAction(HubCategory.STORAGE, () -> {

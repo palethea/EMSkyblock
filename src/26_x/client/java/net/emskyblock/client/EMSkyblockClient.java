@@ -13,6 +13,7 @@ import net.emskyblock.client.hud.HudLayout;
 import net.emskyblock.client.skyblock.SkyblockChecks;
 import net.emskyblock.client.skyblock.SkyblockEvents;
 import net.emskyblock.client.skyblock.item.ItemChecks;
+import net.emskyblock.client.skyblock.item.RarityChecks;
 import net.emskyblock.client.skyblock.price.Prices;
 import net.emskyblock.client.skyblock.repo.NeuRepo;
 import net.emskyblock.client.skyblock.storage.StorageChecks;
@@ -55,6 +56,7 @@ public final class EMSkyblockClient implements ClientModInitializer {
 		SkyblockChecks.register();
 		Prices.register();
 		ItemChecks.register();
+		RarityChecks.register();
 		HudChecks.register();
 		StorageTracker.register();
 		StorageChecks.register();
