@@ -4,12 +4,17 @@ import com.mojang.brigadier.context.CommandContext;
 import java.util.Locale;
 import net.emskyblock.client.EMSkyblockClient;
 import net.emskyblock.client.skyblock.SkyblockLocation;
+import net.emskyblock.client.skyblock.item.SkyblockItem;
+import net.emskyblock.client.skyblock.price.Prices;
+import net.emskyblock.client.skyblock.repo.NeuItem;
+import net.emskyblock.client.skyblock.repo.NeuRepo;
 import net.emskyblock.client.versioned.VersionedFabric;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * {@code /emskyblock} and its short form {@code /emsb} open the settings screen; {@code /emsb info} shows what
@@ -51,10 +56,28 @@ public final class EMSkyblockCommand {
 			line(source, "Purse", SkyblockLocation.purse().isPresent() ? String.format(Locale.ROOT, "%,.1f", SkyblockLocation.purse().getAsDouble()) : "-");
 			line(source, "Bits", SkyblockLocation.bits().isPresent() ? String.format(Locale.ROOT, "%,d", SkyblockLocation.bits().getAsInt()) : "-");
 		}
+		ItemStack held = source.getPlayer().getMainHandItem();
+		SkyblockItem item = SkyblockItem.of(held);
+		if (item != null) {
+			NeuItem neu = NeuRepo.item(item.neuId());
+			line(source, "Held item", item.neuId() + (item.rarity() == null ? "" : ", " + item.rarity().label()) + (neu == null ? "" : " (" + neu.name() + ")"));
+			Prices.BazaarPrice bazaar = Prices.bazaar(item.neuId());
+			if (bazaar != null) {
+				line(source, "Bazaar", coins(bazaar.buy()) + " buy, " + coins(bazaar.sell()) + " sell");
+			} else if (Prices.lowestBin(item.neuId()).isPresent()) {
+				line(source, "Lowest BIN", coins(Prices.lowestBin(item.neuId()).getAsDouble()));
+			}
+		}
+		line(source, "Item repo", NeuRepo.state() == NeuRepo.State.READY ? NeuRepo.itemCount() + " items" : NeuRepo.state().name().toLowerCase(Locale.ROOT));
+		line(source, "Prices", Prices.loaded() ? Prices.bazaarCount() + " bazaar, " + Prices.lowestBinCount() + " lowest BIN" : "not loaded");
 		if (SkyblockLocation.serverName() != null) {
 			line(source, "Server", SkyblockLocation.serverName() + (SkyblockLocation.map() == null ? "" : ", map " + SkyblockLocation.map()));
 		}
 		return 1;
+	}
+
+	private static String coins(double value) {
+		return String.format(Locale.ROOT, "%,.1f", value);
 	}
 
 	private static String yesNo(boolean value) {

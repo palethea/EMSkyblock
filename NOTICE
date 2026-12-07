@@ -18,3 +18,6 @@ the SIL Open Font License, Version 1.1, each with its license next to it in asse
 
 Bundles the Hypixel Mod API (https://github.com/HypixelDev/ModAPI and its Fabric mod), Copyright (c) Hypixel Inc.,
 licensed under the MIT License.
+
+Item data is downloaded at runtime from the NotEnoughUpdates item repo
+(https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO), licensed under the MIT License. It is not bundled.
