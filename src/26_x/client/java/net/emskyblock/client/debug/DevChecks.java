@@ -3,6 +3,7 @@ package net.emskyblock.client.debug;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import net.emskyblock.client.EMSkyblockClient;
 import net.emskyblock.client.mixin.CreateWorldScreenInvoker;
 import net.emskyblock.client.versioned.VersionedScreens;
@@ -40,10 +41,15 @@ public final class DevChecks {
 	}
 
 	/**
-	 * One check step. {@code setup} runs on its first tick; {@code verify} runs once {@code waitTicks} have passed,
-	 * calling {@link #check} for each thing it checks.
+	 * One check step. {@code setup} runs on its first tick; {@code verify} runs once {@code until} is true and at
+	 * least {@code waitTicks} have passed, or after {@code timeoutTicks} at the latest, calling {@link #check} for
+	 * each thing it checks.
 	 */
-	public record Step(String name, int waitTicks, Consumer<Minecraft> setup, Consumer<Minecraft> verify) {
+	public record Step(String name, int waitTicks, int timeoutTicks, Predicate<Minecraft> until, Consumer<Minecraft> setup, Consumer<Minecraft> verify) {
+		/** A step that waits a fixed number of ticks. */
+		public Step(String name, int waitTicks, Consumer<Minecraft> setup, Consumer<Minecraft> verify) {
+			this(name, waitTicks, waitTicks, client -> true, setup, verify);
+		}
 	}
 
 	/** Adds steps; call before the game has loaded, from the class that owns what they check. */
@@ -95,7 +101,7 @@ public final class DevChecks {
 			EMSkyblockClient.LOGGER.info("EMSkyblock check step: {}", step.name());
 			run(() -> step.setup().accept(client), step.name() + " setup");
 		}
-		if (stepTicks >= step.waitTicks()) {
+		if (stepTicks >= step.timeoutTicks() || (stepTicks >= step.waitTicks() && step.until().test(client))) {
 			run(() -> step.verify().accept(client), step.name());
 			stepIndex++;
 			stepTicks = 0;

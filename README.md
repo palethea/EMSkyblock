@@ -15,7 +15,16 @@ Requirements: [Fabric Loader](https://fabricmc.net/) 0.19.3 or newer, [Fabric AP
 - Press **Right Shift** (change it under Options → Controls → Key Binds → EMSkyblock, or in the settings' Keybinds page).
 - Or type `/emskyblock` (short: `/emsb`).
 
-`/emsb info` shows where EMSkyblock thinks you are: SkyBlock or not, the island, area, purse and bits.
+`/emsb info` shows where EMSkyblock thinks you are (SkyBlock or not, the island, area, purse and bits) and what the item in your hand is and costs.
+
+## Online data
+
+Once you join SkyBlock, EMSkyblock downloads:
+
+- the [NEU item repo](https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO) (item names, lore and recipes) into `config/emskyblock/neu-repo`, again only when it changes;
+- bazaar prices from Hypixel's public API, and lowest BIN prices from [Coflnet](https://sky.coflnet.com) (or lb.tricked.dev if that's down), every five minutes while you play SkyBlock.
+
+No account data is sent anywhere.
 
 ## Building
 

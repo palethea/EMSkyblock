@@ -3,7 +3,8 @@
 	"package": "net.emskyblock.client.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"client": [
-		"CreateWorldScreenInvoker"
+		"CreateWorldScreenInvoker",
+		"CustomDataAccessor"
 	],
 	"injectors": {
 		"defaultRequire": 1

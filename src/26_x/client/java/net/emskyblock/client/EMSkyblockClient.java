@@ -9,6 +9,10 @@ import net.emskyblock.client.gui.settings.SettingsScreen;
 import net.emskyblock.client.gui.settings.SettingsWarmup;
 import net.emskyblock.client.gui.ui.UiClosingScreens;
 import net.emskyblock.client.skyblock.SkyblockChecks;
+import net.emskyblock.client.skyblock.SkyblockEvents;
+import net.emskyblock.client.skyblock.item.ItemChecks;
+import net.emskyblock.client.skyblock.price.Prices;
+import net.emskyblock.client.skyblock.repo.NeuRepo;
 import net.emskyblock.client.skyblock.SkyblockLocation;
 import net.emskyblock.client.util.EMSkyblockTexts;
 import net.emskyblock.client.versioned.VersionedFabric;
@@ -44,6 +48,10 @@ public final class EMSkyblockClient implements ClientModInitializer {
 		EMSkyblockCommand.register();
 		SkyblockLocation.register();
 		SkyblockChecks.register();
+		Prices.register();
+		ItemChecks.register();
+		// The item repo is only needed in SkyBlock, so it's downloaded on first joining it, not on every game start.
+		SkyblockEvents.JOIN.register(NeuRepo::start);
 		UiClosingScreens.register();
 		ClientTickEvents.END_CLIENT_TICK.register(EMSkyblockClient::tickClient);
 		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> config.flush());
@@ -62,6 +70,7 @@ public final class EMSkyblockClient implements ClientModInitializer {
 	private static void tickClient(Minecraft client) {
 		config.flushIfDue();
 		SkyblockLocation.tick(client);
+		Prices.tick();
 		SettingsWarmup.tick(client);
 		EMSkyblockCommand.tick(client);
 		UiSnapshot.tick(client);
