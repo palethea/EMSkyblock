@@ -3,8 +3,6 @@ package net.emskyblock.client.gui.hub;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import net.emskyblock.client.EMSkyblockClient;
-import net.emskyblock.client.config.EMSkyblockConfig;
 import net.emskyblock.client.hud.HudLayout;
 import net.emskyblock.client.util.EMSkyblockTexts;
 import net.minecraft.client.Minecraft;
@@ -19,17 +17,13 @@ public final class HubFeatureCatalog {
 
 	public static List<HubFeature> all() {
 		List<HubFeature> features = new ArrayList<>();
-		EMSkyblockConfig config = EMSkyblockClient.config();
-		features.add(new HubFeature(
-			"hud_layout", null, HubFeature.Group.GENERAL, EMSkyblockTexts.FEATURE_HUD_LAYOUT, EMSkyblockTexts.FEATURE_HUD_LAYOUT_DESC,
-			HubFeature.Icon.MONITOR, null, List.of(), () -> HudLayout.openEditor(Minecraft.getInstance()), true, null
-		).keys(EMSkyblockTexts.KEY_OPEN_HUD_EDITOR));
-		features.add(new HubFeature(
-			"skyblock_info", HubCategory.INFO_HUD, HubFeature.Group.GENERAL, EMSkyblockTexts.HUD_INFO_TITLE, EMSkyblockTexts.HUD_INFO_DESC,
-			HubFeature.Icon.MAP_PIN, new HubFeature.Toggle(config::infoHud, config::setInfoHud), null, null, false,
-			HubSettingsRegistry.resetAction(HubCategory.INFO_HUD, () -> {
-			})
-		));
+		// The HUD Layout editor's card shows once a feature has a HUD element to place.
+		if (!HudLayout.elements().isEmpty()) {
+			features.add(new HubFeature(
+				"hud_layout", null, HubFeature.Group.GENERAL, EMSkyblockTexts.FEATURE_HUD_LAYOUT, EMSkyblockTexts.FEATURE_HUD_LAYOUT_DESC,
+				HubFeature.Icon.MONITOR, null, List.of(), () -> HudLayout.openEditor(Minecraft.getInstance()), true, null
+			).keys(EMSkyblockTexts.KEY_OPEN_HUD_EDITOR));
+		}
 		// The menu settings: no card, the palette button in the header opens them.
 		features.add(categoryFeature("menus", HubCategory.MENUS, HubFeature.Group.GENERAL, EMSkyblockTexts.UI_MENUS_TITLE, EMSkyblockTexts.UI_MENUS_DESC, HubFeature.Icon.PALETTE).hide());
 		return features;
