@@ -29,6 +29,7 @@ import net.emskyblock.client.skyblock.repo.NeuRepo;
 import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import org.jspecify.annotations.Nullable;
 
@@ -37,10 +38,27 @@ import org.jspecify.annotations.Nullable;
 // Description: Computes the total estimated coin value of any upgraded SkyBlock item by summing its base price with every applied modifier (scrolls, reforges, recombobulator, potato books, stars, master stars, gemstones, unlocked slots, enchantments, silex, drill/rod parts, pets, and cosmetics).
 // ----------
 public final class EstimatedItemValue {
-	/** One itemized line in a value breakdown, optionally expanding into child details (e.g. top enchantments or gemstones). */
-	public record Entry(String label, double value, List<Entry> children) {
+	/** SkyBlock-styled ARGB palette for modifier rows (automatically adapted for light theme when rendered). */
+	private static final int COLOR_GOLD = 0xFFFFAA00;
+	private static final int COLOR_YELLOW = 0xFFFFDF5D;
+	private static final int COLOR_LIGHT_PURPLE = 0xFFFF66FF;
+	private static final int COLOR_PURPLE = 0xFFC084FC;
+	private static final int COLOR_BLUE = 0xFF7BA7FF;
+	private static final int COLOR_AQUA = 0xFF55FFFF;
+	private static final int COLOR_GREEN = 0xFF55FF55;
+	private static final int COLOR_RED = 0xFFFF5555;
+	private static final int COLOR_PINK = 0xFFF472B6;
+	private static final int COLOR_WHITE = 0xFFE9EEEA;
+	private static final int COLOR_GRAY = 0xFFAAAAAA;
+
+	/** One itemized line in a value breakdown, with an authentic SkyBlock ARGB color and optional child details. */
+	public record Entry(String label, double value, int color, List<Entry> children) {
+		public Entry(String label, double value, int color) {
+			this(label, value, color, List.of());
+		}
+
 		public Entry(String label, double value) {
-			this(label, value, List.of());
+			this(label, value, COLOR_WHITE, List.of());
 		}
 	}
 
@@ -48,6 +66,8 @@ public final class EstimatedItemValue {
 	public record Result(
 		String neuId,
 		String displayName,
+		Component styledName,
+		@Nullable Rarity rarity,
 		double unitTotal,
 		double basePrice,
 		boolean hasUpgrades,
@@ -141,7 +161,9 @@ public final class EstimatedItemValue {
 		}
 		List<String> lore = SkyblockItem.lore(stack);
 		Rarity rarity = Rarity.fromLore(lore);
-		String cleanName = cleanName(stack.getHoverName().getString(), neuId);
+		int rarityColor = rarityColor(rarity);
+		Component styledName = stack.getHoverName().copy();
+		String cleanName = cleanName(styledName.getString(), neuId);
 
 		List<Entry> entries = new ArrayList<>();
 		double basePrice = 0.0;
@@ -157,7 +179,7 @@ public final class EstimatedItemValue {
 			PetValuation petVal = evaluatePet(stack, data, neuId, ignoreCosmetics);
 			basePrice = petVal.basePrice;
 			if (basePrice > 0.0) {
-				entries.add(new Entry("Base Pet", basePrice));
+				entries.add(new Entry("Base Pet", basePrice, rarityColor));
 			}
 			for (Entry extra : petVal.extras) {
 				entries.add(extra);
@@ -169,7 +191,7 @@ public final class EstimatedItemValue {
 		} else {
 			basePrice = baseItemPrice(neuId, new HashSet<>(), 0);
 			if (basePrice > 0.0) {
-				entries.add(new Entry("Base Item", basePrice));
+				entries.add(new Entry("Base Item", basePrice, rarityColor));
 			}
 		}
 
@@ -185,7 +207,7 @@ public final class EstimatedItemValue {
 		if (!powerScroll.isEmpty()) {
 			double price = unitPrice(powerScroll);
 			if (price > 0.0) {
-				entries.add(new Entry(displayName(powerScroll), price));
+				entries.add(new Entry(displayName(powerScroll), price, gemstoneColorForName(powerScroll)));
 				upgradesTotal += price;
 			}
 		}
@@ -230,7 +252,7 @@ public final class EstimatedItemValue {
 		if (recombobulated) {
 			double price = unitPrice("RECOMBOBULATOR_3000");
 			if (price > 0.0) {
-				entries.add(new Entry("Recombobulator 3000", price));
+				entries.add(new Entry("Recombobulator 3000", price, COLOR_GOLD));
 				upgradesTotal += price;
 			}
 		}
@@ -261,7 +283,7 @@ public final class EstimatedItemValue {
 			double merger = unitPrice("ETHERWARP_MERGER");
 			double sum = conduit + merger;
 			if (sum > 0.0) {
-				entries.add(new Entry("Etherwarp", sum));
+				entries.add(new Entry("Etherwarp", sum, COLOR_PURPLE));
 				upgradesTotal += sum;
 			}
 		}
@@ -281,22 +303,22 @@ public final class EstimatedItemValue {
 		}
 
 		// 13. Single-flag and countable gear upgrades.
-		upgradesTotal += addCountable(entries, "Transmission Tuner", "TRANSMISSION_TUNER", Math.min(4, data.getIntOr("tuned_transmission", 0)));
-		upgradesTotal += addSingle(entries, "The Art of War", "THE_ART_OF_WAR", data.getIntOr("art_of_war_count", 0) > 0);
-		upgradesTotal += addSingle(entries, "The Art of Peace", "THE_ART_OF_PEACE", isTrue(data, "artOfPeaceApplied"));
-		upgradesTotal += addSingle(entries, "Wood Singularity", "WOOD_SINGULARITY", data.getIntOr("wood_singularity_count", 0) > 0);
-		upgradesTotal += addSingle(entries, "Jalapeno Book", "JALAPENO_BOOK", data.getIntOr("jalapeno_count", 0) > 0);
-		upgradesTotal += addSingle(entries, "Book of Stats", "BOOK_OF_STATS", data.contains("stats_book"));
-		upgradesTotal += addSingle(entries, "Divan's Powder Coating", "DIVAN_POWDER_COATING", isTrue(data, "divan_powder_coating"));
-		upgradesTotal += addSingle(entries, "Mithril Infusion", "MITHRIL_INFUSION", isTrue(data, "mithril_infusion"));
-		upgradesTotal += addSingle(entries, "Free Will", "FREE_WILL", isTrue(data, "free_will"));
-		upgradesTotal += addCountable(entries, "Mana Disintegrator", "MANA_DISINTEGRATOR", Math.min(10, data.getIntOr("mana_disintegrator_count", 0)));
-		upgradesTotal += addCountable(entries, "Farming for Dummies", "FARMING_FOR_DUMMIES", Math.min(5, data.getIntOr("farming_for_dummies_count", 0)));
-		upgradesTotal += addCountable(entries, "Wet Book", "WET_BOOK", Math.min(5, data.getIntOr("wet_book_count", 0)));
-		upgradesTotal += addCountable(entries, "Polarvoid Book", "POLARVOID_BOOK", Math.min(5, data.getIntOr("polarvoid", 0)));
-		upgradesTotal += addCountable(entries, "Bookworm's Favorite Book", "BOOKWORM_BOOK", Math.min(5, data.getIntOr("bookworm_books", 0)));
-		upgradesTotal += addCountable(entries, "Overclocker 3000", "OVERCLOCKER_3000", Math.min(10, data.getIntOr("levelable_overclocks", 0)));
-		upgradesTotal += addCountable(entries, "Pocket Sack-in-a-Sack", "POCKET_SACK_IN_A_SACK", Math.min(3, data.getIntOr("sack_pss", 0)));
+		upgradesTotal += addCountable(entries, "Transmission Tuner", "TRANSMISSION_TUNER", Math.min(4, data.getIntOr("tuned_transmission", 0)), COLOR_PURPLE);
+		upgradesTotal += addSingle(entries, "The Art of War", "THE_ART_OF_WAR", data.getIntOr("art_of_war_count", 0) > 0, COLOR_GOLD);
+		upgradesTotal += addSingle(entries, "The Art of Peace", "THE_ART_OF_PEACE", isTrue(data, "artOfPeaceApplied"), COLOR_GOLD);
+		upgradesTotal += addSingle(entries, "Wood Singularity", "WOOD_SINGULARITY", data.getIntOr("wood_singularity_count", 0) > 0, COLOR_PURPLE);
+		upgradesTotal += addSingle(entries, "Jalapeno Book", "JALAPENO_BOOK", data.getIntOr("jalapeno_count", 0) > 0, COLOR_RED);
+		upgradesTotal += addSingle(entries, "Book of Stats", "BOOK_OF_STATS", data.contains("stats_book"), COLOR_PURPLE);
+		upgradesTotal += addSingle(entries, "Divan's Powder Coating", "DIVAN_POWDER_COATING", isTrue(data, "divan_powder_coating"), COLOR_GOLD);
+		upgradesTotal += addSingle(entries, "Mithril Infusion", "MITHRIL_INFUSION", isTrue(data, "mithril_infusion"), COLOR_AQUA);
+		upgradesTotal += addSingle(entries, "Free Will", "FREE_WILL", isTrue(data, "free_will"), COLOR_GOLD);
+		upgradesTotal += addCountable(entries, "Mana Disintegrator", "MANA_DISINTEGRATOR", Math.min(10, data.getIntOr("mana_disintegrator_count", 0)), COLOR_AQUA);
+		upgradesTotal += addCountable(entries, "Farming for Dummies", "FARMING_FOR_DUMMIES", Math.min(5, data.getIntOr("farming_for_dummies_count", 0)), COLOR_GREEN);
+		upgradesTotal += addCountable(entries, "Wet Book", "WET_BOOK", Math.min(5, data.getIntOr("wet_book_count", 0)), COLOR_AQUA);
+		upgradesTotal += addCountable(entries, "Polarvoid Book", "POLARVOID_BOOK", Math.min(5, data.getIntOr("polarvoid", 0)), COLOR_PURPLE);
+		upgradesTotal += addCountable(entries, "Bookworm's Favorite Book", "BOOKWORM_BOOK", Math.min(5, data.getIntOr("bookworm_books", 0)), COLOR_YELLOW);
+		upgradesTotal += addCountable(entries, "Overclocker 3000", "OVERCLOCKER_3000", Math.min(10, data.getIntOr("levelable_overclocks", 0)), COLOR_AQUA);
+		upgradesTotal += addCountable(entries, "Pocket Sack-in-a-Sack", "POCKET_SACK_IN_A_SACK", Math.min(3, data.getIntOr("sack_pss", 0)), COLOR_PURPLE);
 
 		// 14. Talisman enrichment.
 		String enrichment = data.getStringOr("talisman_enrichment", "");
@@ -304,7 +326,7 @@ public final class EstimatedItemValue {
 			String enrichId = "TALISMAN_ENRICHMENT_" + enrichment.toUpperCase(Locale.ROOT);
 			double price = unitPrice(enrichId);
 			if (price > 0.0) {
-				entries.add(new Entry("Enrichment (" + prettyWord(enrichment) + ")", price));
+				entries.add(new Entry("Enrichment (" + prettyWord(enrichment) + ")", price, COLOR_GOLD));
 				upgradesTotal += price;
 			}
 		}
@@ -321,12 +343,12 @@ public final class EstimatedItemValue {
 					double price = unitPrice(id);
 					if (price > 0.0) {
 						sum += price;
-						children.add(new Entry(displayName(id), price));
+						children.add(new Entry(displayName(id), price, COLOR_AQUA));
 					}
 				}
 			}
 			if (sum > 0.0) {
-				entries.add(new Entry("Boosters", sum, List.copyOf(children)));
+				entries.add(new Entry("Boosters", sum, COLOR_AQUA, List.copyOf(children)));
 				upgradesTotal += sum;
 			}
 		}
@@ -337,7 +359,7 @@ public final class EstimatedItemValue {
 			if (!skin.isEmpty()) {
 				double price = unitPrice(skin);
 				if (price > 0.0) {
-					entries.add(new Entry("Skin: " + displayName(skin), price));
+					entries.add(new Entry("Skin: " + displayName(skin), price, COLOR_PINK));
 					upgradesTotal += price;
 				}
 			}
@@ -345,7 +367,7 @@ public final class EstimatedItemValue {
 			if (!dye.isEmpty()) {
 				double price = unitPrice(dye);
 				if (price > 0.0) {
-					entries.add(new Entry("Dye: " + displayName(dye), price));
+					entries.add(new Entry("Dye: " + displayName(dye), price, COLOR_PINK));
 					upgradesTotal += price;
 				}
 			}
@@ -357,7 +379,7 @@ public final class EstimatedItemValue {
 						String runeId = key.toUpperCase(Locale.ROOT) + "_RUNE;" + tier;
 						double price = unitPrice(runeId);
 						if (price > 0.0) {
-							entries.add(new Entry("Rune: " + prettyWord(key) + " " + roman(tier), price));
+							entries.add(new Entry("◆ " + prettyWord(key) + " Rune " + roman(tier), price, COLOR_PURPLE));
 							upgradesTotal += price;
 						}
 					}
@@ -383,7 +405,7 @@ public final class EstimatedItemValue {
 		}
 
 		boolean hasUpgrades = upgradesTotal > 0.0;
-		return new Result(neuId, cleanName, total, basePrice, hasUpgrades, List.copyOf(sorted));
+		return new Result(neuId, cleanName, styledName, rarity, total, basePrice, hasUpgrades, List.copyOf(sorted));
 	}
 
 	// ---- Pet valuation -------------------------------------------------------------------------
@@ -413,7 +435,7 @@ public final class EstimatedItemValue {
 					// Pet XP curve is heavily weighted toward high levels, so use a cubic progression curve.
 					double levelValue = (maxPrice.getAsDouble() - basePrice) * progress * progress * progress;
 					if (levelValue >= 10_000.0) {
-						extras.add(new Entry("Pet Level " + level, levelValue));
+						extras.add(new Entry("Pet Level " + level, levelValue, COLOR_GREEN));
 					}
 				}
 			}
@@ -422,7 +444,7 @@ public final class EstimatedItemValue {
 				if (!held.isEmpty()) {
 					double price = unitPrice(held);
 					if (price > 0.0) {
-						extras.add(new Entry("Pet Item: " + displayName(held), price));
+						extras.add(new Entry("Pet Item: " + displayName(held), price, COLOR_GOLD));
 					}
 				}
 			}
@@ -432,7 +454,7 @@ public final class EstimatedItemValue {
 					String skinId = "PET_SKIN_" + skin.toUpperCase(Locale.ROOT);
 					double price = unitPrice(skinId);
 					if (price > 0.0) {
-						extras.add(new Entry("Pet Skin: " + displayName(skinId), price));
+						extras.add(new Entry("Pet Skin: " + displayName(skinId), price, COLOR_PINK));
 					}
 				}
 			}
@@ -483,16 +505,16 @@ public final class EstimatedItemValue {
 			double price = unitPrice(id);
 			if (price > 0.0) {
 				sum += price;
-				children.add(new Entry(displayName(id), price));
+				children.add(new Entry(displayName(id), price, COLOR_PURPLE));
 			}
 		}
 		if (sum <= 0.0) {
 			return null;
 		}
 		if (children.size() == 1) {
-			return children.getFirst();
+			return new Entry(children.getFirst().label(), children.getFirst().value(), COLOR_GOLD);
 		}
-		return new Entry("Ability Scrolls (" + children.size() + ")", sum, List.copyOf(children));
+		return new Entry("Ability Scrolls (" + children.size() + ")", sum, COLOR_GOLD, List.copyOf(children));
 	}
 
 	private static int readStars(CompoundTag data) {
@@ -543,8 +565,8 @@ public final class EstimatedItemValue {
 			if (essenceValue > 0.0) {
 				String label = totalEssence > 0 && !type.isEmpty()
 					? String.format(Locale.US, "%,d %s Essence", totalEssence, prettyWord(type))
-					: regularStars + "★ Upgrade Cost";
-				children.add(new Entry(label, essenceValue));
+					: regularStars + "✪ Upgrade Cost";
+				children.add(new Entry(label, essenceValue, COLOR_YELLOW));
 			}
 		}
 
@@ -556,7 +578,7 @@ public final class EstimatedItemValue {
 				double price = unitPrice(id);
 				if (price > 0.0) {
 					masterStarValue += price;
-					children.add(new Entry(displayName(id), price));
+					children.add(new Entry(displayName(id), price, COLOR_RED));
 				}
 			}
 		}
@@ -565,10 +587,11 @@ public final class EstimatedItemValue {
 		if (total <= 0.0) {
 			return null;
 		}
-		String title = dungeonItem && stars > 5
-			? "Stars (5★ + " + Math.min(stars - 5, 5) + "✪)"
-			: "Stars (" + stars + "★)";
-		return new Entry(title, total, List.copyOf(children));
+		boolean hasMaster = dungeonItem && stars > 5;
+		String title = hasMaster
+			? "Stars (" + "✪".repeat(5) + " +" + Math.min(stars - 5, 5) + " Master)"
+			: "Stars (" + "✪".repeat(Math.min(stars, 5)) + (stars > 5 ? " " + stars : "") + ")";
+		return new Entry(title, total, hasMaster ? COLOR_RED : COLOR_GOLD, List.copyOf(children));
 	}
 
 	private static @Nullable Entry evaluateGemstones(String rawId, CompoundTag data) {
@@ -596,7 +619,7 @@ public final class EstimatedItemValue {
 			double price = unitPrice(gemId);
 			if (price > 0.0) {
 				total += price;
-				children.add(new Entry(prettyWord(quality) + " " + prettyWord(type), price));
+				children.add(new Entry(prettyWord(quality) + " " + prettyWord(type), price, gemstoneColor(type)));
 			}
 		}
 
@@ -618,7 +641,7 @@ public final class EstimatedItemValue {
 			}
 			if (unlockCost > 0.0) {
 				total += unlockCost;
-				children.add(new Entry("Unlocked Slots (" + unlockedCount + ")", unlockCost));
+				children.add(new Entry("Unlocked Slots (" + unlockedCount + ")", unlockCost, COLOR_GRAY));
 			}
 		}
 
@@ -626,7 +649,7 @@ public final class EstimatedItemValue {
 			return null;
 		}
 		children.sort(Comparator.comparingDouble(Entry::value).reversed());
-		return new Entry("Gemstones", total, List.copyOf(children));
+		return new Entry("Gemstones", total, COLOR_AQUA, List.copyOf(children));
 	}
 
 	private static String readGemQuality(CompoundTag gems, String key) {
@@ -662,7 +685,7 @@ public final class EstimatedItemValue {
 			return null;
 		}
 		double price = unitPrice("SIL_EX") * silex;
-		return price > 0.0 ? new Entry("Silex ×" + silex, price) : null;
+		return price > 0.0 ? new Entry("Silex ×" + silex, price, COLOR_PURPLE) : null;
 	}
 
 	private static @Nullable Entry evaluateEnchantments(CompoundTag enchantments) {
@@ -679,14 +702,16 @@ public final class EstimatedItemValue {
 			double price = enchantmentPrice(name, level);
 			if (price > 0.0) {
 				total += price;
-				list.add(new Entry(prettyEnchantName(name) + " " + roman(level), price));
+				boolean isUltimate = name.startsWith("ultimate_");
+				int color = isUltimate ? COLOR_LIGHT_PURPLE : level >= 7 ? COLOR_GOLD : COLOR_BLUE;
+				list.add(new Entry(prettyEnchantName(name) + " " + roman(level), price, color));
 			}
 		}
 		if (total <= 0.0) {
 			return null;
 		}
 		list.sort(Comparator.comparingDouble(Entry::value).reversed());
-		return new Entry("Enchantments (" + list.size() + ")", total, List.copyOf(list));
+		return new Entry("Enchantments (" + list.size() + ")", total, COLOR_BLUE, List.copyOf(list));
 	}
 
 	private static double enchantmentPrice(String lowerName, int level) {
@@ -728,12 +753,12 @@ public final class EstimatedItemValue {
 		}
 		List<Entry> children = new ArrayList<>(2);
 		if (stonePrice > 0.0) {
-			children.add(new Entry(displayName(stone.internalName()), stonePrice));
+			children.add(new Entry(displayName(stone.internalName()), stonePrice, COLOR_BLUE));
 		}
 		if (applyCost > 0.0) {
-			children.add(new Entry("Apply Cost", applyCost));
+			children.add(new Entry("Apply Cost", applyCost, COLOR_GRAY));
 		}
-		return new Entry("Reforge: " + stone.displayName(), total, List.copyOf(children));
+		return new Entry("Reforge: " + stone.displayName(), total, COLOR_BLUE, List.copyOf(children));
 	}
 
 	private static @Nullable Entry evaluatePotatoBooks(int count) {
@@ -747,13 +772,13 @@ public final class EstimatedItemValue {
 		}
 		List<Entry> children = new ArrayList<>(2);
 		if (hpbPrice > 0.0) {
-			children.add(new Entry("Hot Potato Book ×" + hpb, hpbPrice));
+			children.add(new Entry("Hot Potato Book ×" + hpb, hpbPrice, COLOR_YELLOW));
 		}
 		if (fumingPrice > 0.0) {
-			children.add(new Entry("Fuming Potato Book ×" + fuming, fumingPrice));
+			children.add(new Entry("Fuming Potato Book ×" + fuming, fumingPrice, COLOR_GOLD));
 		}
 		String label = fuming > 0 ? "Potato Books (" + hpb + " + " + fuming + " Fuming)" : "Hot Potato Books ×" + hpb;
-		return new Entry(label, total, List.copyOf(children));
+		return new Entry(label, total, COLOR_YELLOW, List.copyOf(children));
 	}
 
 	private static @Nullable Entry evaluateDrillParts(CompoundTag data) {
@@ -767,14 +792,14 @@ public final class EstimatedItemValue {
 				double price = unitPrice(id);
 				if (price > 0.0) {
 					sum += price;
-					children.add(new Entry(displayName(id), price));
+					children.add(new Entry(displayName(id), price, COLOR_AQUA));
 				}
 			}
 		}
 		if (sum <= 0.0) {
 			return null;
 		}
-		return children.size() == 1 ? children.getFirst() : new Entry("Drill Parts", sum, List.copyOf(children));
+		return children.size() == 1 ? children.getFirst() : new Entry("Drill Parts", sum, COLOR_AQUA, List.copyOf(children));
 	}
 
 	private static @Nullable Entry evaluateRodParts(CompoundTag data) {
@@ -788,40 +813,79 @@ public final class EstimatedItemValue {
 				double price = unitPrice(id);
 				if (price > 0.0) {
 					sum += price;
-					children.add(new Entry(displayName(id), price));
+					children.add(new Entry(displayName(id), price, COLOR_AQUA));
 				}
 			}
 		}
 		if (sum <= 0.0) {
 			return null;
 		}
-		return children.size() == 1 ? children.getFirst() : new Entry("Rod Parts", sum, List.copyOf(children));
+		return children.size() == 1 ? children.getFirst() : new Entry("Rod Parts", sum, COLOR_AQUA, List.copyOf(children));
 	}
 
 	// ---- Helpers & NEU Repo lookups ------------------------------------------------------------
 
-	private static double addSingle(List<Entry> entries, String label, String itemId, boolean present) {
+	private static double addSingle(List<Entry> entries, String label, String itemId, boolean present, int color) {
 		if (!present) {
 			return 0.0;
 		}
 		double price = unitPrice(itemId);
 		if (price > 0.0) {
-			entries.add(new Entry(label, price));
+			entries.add(new Entry(label, price, color));
 			return price;
 		}
 		return 0.0;
 	}
 
-	private static double addCountable(List<Entry> entries, String label, String itemId, int count) {
+	private static double addCountable(List<Entry> entries, String label, String itemId, int count, int color) {
 		if (count <= 0) {
 			return 0.0;
 		}
 		double price = unitPrice(itemId) * count;
 		if (price > 0.0) {
-			entries.add(new Entry(count == 1 ? label : label + " ×" + count, price));
+			entries.add(new Entry(count == 1 ? label : label + " ×" + count, price, color));
 			return price;
 		}
 		return 0.0;
+	}
+
+	private static int rarityColor(@Nullable Rarity rarity) {
+		if (rarity == null) {
+			return COLOR_WHITE;
+		}
+		return switch (rarity) {
+			case RARE -> COLOR_BLUE;
+			case EPIC -> COLOR_PURPLE;
+			default -> rarity.color();
+		};
+	}
+
+	private static int gemstoneColor(String type) {
+		return switch (type.toUpperCase(Locale.ROOT)) {
+			case "SAPPHIRE" -> COLOR_AQUA;
+			case "JASPER" -> COLOR_LIGHT_PURPLE;
+			case "RUBY" -> COLOR_RED;
+			case "JADE" -> COLOR_GREEN;
+			case "AMBER" -> COLOR_GOLD;
+			case "TOPAZ" -> COLOR_YELLOW;
+			case "AMETHYST" -> COLOR_PURPLE;
+			case "OPAL" -> COLOR_WHITE;
+			case "ONYX" -> COLOR_GRAY;
+			case "AQUAMARINE" -> 0xFF38BDF8;
+			case "CITRINE" -> 0xFFDC6B4A;
+			case "PERIDOT" -> 0xFF4ADE80;
+			default -> COLOR_AQUA;
+		};
+	}
+
+	private static int gemstoneColorForName(String itemId) {
+		String upper = itemId.toUpperCase(Locale.ROOT);
+		for (String type : GEMSTONE_TYPES) {
+			if (upper.contains(type)) {
+				return gemstoneColor(type);
+			}
+		}
+		return COLOR_GOLD;
 	}
 
 	private static double baseItemPrice(String neuId, Set<String> visited, int depth) {

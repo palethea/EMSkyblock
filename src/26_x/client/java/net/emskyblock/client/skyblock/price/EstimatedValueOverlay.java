@@ -17,6 +17,7 @@ import net.emskyblock.client.gui.ui.UiShapes;
 import net.emskyblock.client.gui.ui.UiText;
 import net.emskyblock.client.gui.ui.UiTheme;
 import net.emskyblock.client.skyblock.SkyblockLocation;
+import net.emskyblock.client.skyblock.item.Rarity;
 import net.emskyblock.client.skyblock.item.SkyblockItem;
 import net.emskyblock.client.skyblock.repo.NeuRepo;
 import net.emskyblock.client.skyblock.storage.StorageData;
@@ -30,6 +31,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.ContainerScreen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.Style;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.Slot;
@@ -47,9 +51,8 @@ public final class EstimatedValueOverlay {
 	private static final int ROW_H = 12;
 	private static final int CHILD_ROW_H = 11;
 	private static final int DIVIDER_GAP = 7;
-	private static final int MIN_WIDTH = 152;
-	private static final int MAX_WIDTH = 220;
-	private static final int MAX_VISIBLE_ROWS = 14;
+	private static final int MIN_WIDTH = 160;
+	private static final int MAX_WIDTH = 236;
 	private static final int MAX_CHILDREN_PER_GROUP = 4;
 
 	/** Player trade menu title: "You     PlayerName" (5 spaces). */
@@ -92,9 +95,11 @@ public final class EstimatedValueOverlay {
 	/** Complete overlay card content ready to draw. */
 	private record Card(
 		String title,
+		@Nullable Component styledTitle,
 		@Nullable String subtitle,
 		String headerRight,
 		int headerRightColor,
+		int accentBorderColor,
 		List<CardRow> rows,
 		boolean preferLeft
 	) {
@@ -135,7 +140,10 @@ public final class EstimatedValueOverlay {
 		}
 	}
 
-	record NamedValue(String name, double value) {
+	record NamedValue(String name, double value, int color) {
+		NamedValue(String name, double value) {
+			this(name, value, 0);
+		}
 	}
 
 	private EstimatedValueOverlay() {
@@ -195,7 +203,8 @@ public final class EstimatedValueOverlay {
 			if (!hovered.isEmpty()) {
 				EstimatedItemValue.Result result = EstimatedItemValue.evaluate(hovered);
 				if (result != null && (result.hasUpgrades() || result.entries().size() > 1)) {
-					card = buildBreakdownCard(result, hovered.getCount(), theme, compact);
+					int maxRows = Math.max(16, (screen.height - 76) / ROW_H);
+					card = buildBreakdownCard(result, hovered.getCount(), maxRows, theme, compact);
 				}
 			}
 		}
@@ -218,39 +227,60 @@ public final class EstimatedValueOverlay {
 
 	// ---- Card builders -------------------------------------------------------------------------
 
-	private static Card buildBreakdownCard(EstimatedItemValue.Result result, int stackCount, UiTheme theme, boolean compact) {
+	private static Card buildBreakdownCard(
+		EstimatedItemValue.Result result,
+		int stackCount,
+		int maxRows,
+		UiTheme theme,
+		boolean compact
+	) {
 		int count = Math.max(1, stackCount);
 		double total = result.stackTotal(count);
 		String subtitle = count > 1 ? "x" + count + " stack" : "Estimated Item Value";
 		String headerRight = formatValue(total, compact);
 
+		List<EstimatedItemValue.Entry> entries = result.entries();
+		int totalTop = entries.size();
+		int topToShow = Math.min(totalTop, Math.max(1, maxRows - (totalTop > maxRows ? 1 : 0)));
+		int remainingBudget = Math.max(0, maxRows - topToShow - (totalTop > topToShow ? 1 : 0));
+
+		// Allocate child slots cleanly from the leftover budget so every top-level upgrade (HPBs, Recomb, Stars, Runes) always stays visible.
 		List<CardRow> rows = new ArrayList<>();
-		int used = 0;
-		for (EstimatedItemValue.Entry entry : result.entries()) {
-			if (used >= MAX_VISIBLE_ROWS) {
-				break;
-			}
+		for (int idx = 0; idx < topToShow; idx++) {
+			EstimatedItemValue.Entry entry = entries.get(idx);
 			double val = entry.value() * count;
-			rows.add(new CardRow(entry.label(), formatValue(val, compact), theme.text(), coinColor(), false, false));
-			used++;
+			int labelColor = adaptColor(entry.color(), theme);
+			rows.add(new CardRow(entry.label(), formatValue(val, compact), labelColor, coinColor(), false, false));
 
 			List<EstimatedItemValue.Entry> children = entry.children();
-			if (!children.isEmpty() && used < MAX_VISIBLE_ROWS) {
-				int limit = Math.min(children.size(), Math.min(MAX_CHILDREN_PER_GROUP, MAX_VISIBLE_ROWS - used));
-				for (int i = 0; i < limit; i++) {
+			if (!children.isEmpty() && remainingBudget > 0) {
+				int maxForGroup = Math.min(children.size(), Math.min(MAX_CHILDREN_PER_GROUP, remainingBudget));
+				boolean truncated = children.size() > maxForGroup;
+				int shownChildren = truncated && remainingBudget > maxForGroup ? maxForGroup : truncated && maxForGroup > 1 ? maxForGroup - 1 : maxForGroup;
+				for (int i = 0; i < shownChildren; i++) {
 					EstimatedItemValue.Entry child = children.get(i);
-					rows.add(new CardRow("  " + child.label(), formatValue(child.value() * count, compact), theme.textSecondary(), theme.muted(), true, false));
-					used++;
+					int childColor = adaptChildColor(child.color(), theme);
+					rows.add(new CardRow("  " + child.label(), formatValue(child.value() * count, compact), childColor, theme.muted(), true, false));
+					remainingBudget--;
 				}
-				int remaining = children.size() - limit;
-				if (remaining > 0 && used < MAX_VISIBLE_ROWS) {
-					rows.add(new CardRow("  +" + remaining + " more", "", theme.muted(), theme.muted(), true, false));
-					used++;
+				int extra = children.size() - shownChildren;
+				if (extra > 0 && remainingBudget > 0) {
+					rows.add(new CardRow("  +" + extra + " more", "", theme.muted(), theme.muted(), true, false));
+					remainingBudget--;
 				}
 			}
 		}
 
-		return new Card(result.displayName(), subtitle, headerRight, coinColor(), rows, true);
+		if (totalTop > topToShow) {
+			double hiddenSum = 0.0;
+			for (int i = topToShow; i < totalTop; i++) {
+				hiddenSum += entries.get(i).value() * count;
+			}
+			rows.add(new CardRow("+" + (totalTop - topToShow) + " more upgrades", formatValue(hiddenSum, compact), theme.muted(), theme.muted(), true, false));
+		}
+
+		int rarityAccent = result.rarity() != null ? result.rarity().color() : 0;
+		return new Card(result.displayName(), result.styledName(), subtitle, headerRight, coinColor(), rarityAccent, rows, true);
 	}
 
 	private static Card buildTradeCard(TradeSummary summary, UiTheme theme, boolean compact) {
@@ -266,20 +296,21 @@ public final class EstimatedValueOverlay {
 		addTradeSideRows(rows, summary.theirCoins(), summary.theirItems(), theme, compact);
 
 		rows.add(new CardRow("Net Difference", netText, theme.text(), netColor, false, true));
-		return new Card("Trade Value", "with " + summary.otherPlayer(), netText, netColor, rows, false);
+		return new Card("Trade Value", null, "with " + summary.otherPlayer(), netText, netColor, netColor, rows, false);
 	}
 
 	private static void addTradeSideRows(List<CardRow> rows, double coins, List<NamedValue> items, UiTheme theme, boolean compact) {
 		int shown = 0;
 		if (coins > 0.0) {
-			rows.add(new CardRow("  Coins", formatValue(coins, compact), theme.textSecondary(), theme.muted(), true, false));
+			rows.add(new CardRow("  Coins", formatValue(coins, compact), coinColor(), theme.muted(), true, false));
 			shown++;
 		}
 		int maxItems = 4 - shown;
 		int count = Math.min(items.size(), Math.max(0, maxItems));
 		for (int i = 0; i < count; i++) {
 			NamedValue item = items.get(i);
-			rows.add(new CardRow("  " + item.name(), formatValue(item.value(), compact), theme.textSecondary(), theme.muted(), true, false));
+			int color = item.color() != 0 ? adaptChildColor(item.color(), theme) : theme.textSecondary();
+			rows.add(new CardRow("  " + item.name(), formatValue(item.value(), compact), color, theme.muted(), true, false));
 		}
 		int extra = items.size() - count;
 		if (extra > 0) {
@@ -296,7 +327,8 @@ public final class EstimatedValueOverlay {
 		int limit = Math.min(summary.lootItems().size(), 8);
 		for (int i = 0; i < limit; i++) {
 			NamedValue item = summary.lootItems().get(i);
-			rows.add(new CardRow(item.name(), formatValue(item.value(), compact), theme.text(), coinColor(), false, false));
+			int itemColor = item.color() != 0 ? adaptColor(item.color(), theme) : theme.text();
+			rows.add(new CardRow(item.name(), formatValue(item.value(), compact), itemColor, coinColor(), false, false));
 		}
 		if (summary.lootItems().size() > limit) {
 			rows.add(new CardRow("+" + (summary.lootItems().size() - limit) + " more items", "", theme.muted(), theme.muted(), true, false));
@@ -308,7 +340,7 @@ public final class EstimatedValueOverlay {
 		rows.add(new CardRow(costLabel, costVal, theme.textSecondary(), summary.openCost() <= 0.0 ? profitColor() : lossColor(), false, false));
 		rows.add(new CardRow("Net Profit", profitText, theme.text(), color, false, true));
 
-		return new Card(summary.chestName(), "Chest Profit", profitText, color, rows, false);
+		return new Card(summary.chestName(), null, "Chest Profit", profitText, color, color, rows, false);
 	}
 
 	private static Card buildCroesusCard(String title, List<CroesusChest> chests, UiTheme theme, boolean compact) {
@@ -334,7 +366,7 @@ public final class EstimatedValueOverlay {
 			rows.add(new CardRow(label, right, leftColor, rightColor, false, false));
 		}
 		String subtitle = best != null ? "Best: " + best.name() : "Croesus Chests";
-		return new Card(title, subtitle, headerRight, headerColor, rows, false);
+		return new Card(title, null, subtitle, headerRight, headerColor, headerColor, rows, false);
 	}
 
 	private static @Nullable Card buildStorageCard(ChestMenu menu, UiTheme theme, boolean compact) {
@@ -346,10 +378,11 @@ public final class EstimatedValueOverlay {
 		double pageTotal = 0.0;
 		Map<String, Double> grouped = new LinkedHashMap<>();
 		Map<String, Integer> counts = new LinkedHashMap<>();
+		Map<String, Integer> colors = new LinkedHashMap<>();
 		if (currentPage >= 0 && StorageTracker.loaded(menu)) {
 			int containerSize = menu.getContainer().getContainerSize();
 			for (int i = 9; i < containerSize; i++) {
-				pageTotal += accumulateSlotValue(menu.getSlot(i).getItem(), grouped, counts);
+				pageTotal += accumulateSlotValue(menu.getSlot(i).getItem(), grouped, counts, colors);
 			}
 		}
 
@@ -370,7 +403,7 @@ public final class EstimatedValueOverlay {
 				loadedPages++;
 				for (ItemStack item : remembered.items()) {
 					if (currentPage < 0) {
-						allStorageTotal += accumulateSlotValue(item, grouped, counts);
+						allStorageTotal += accumulateSlotValue(item, grouped, counts, colors);
 					} else {
 						allStorageTotal += stackValue(item);
 					}
@@ -392,8 +425,8 @@ public final class EstimatedValueOverlay {
 			? "All Storage: " + formatValue(allStorageTotal, compact)
 			: "Container Value";
 
-		List<CardRow> rows = topGroupedRows(grouped, counts, theme, compact, 8);
-		return new Card(title, subtitle, formatValue(displayTotal, compact), coinColor(), rows, false);
+		List<CardRow> rows = topGroupedRows(grouped, counts, colors, theme, compact, 8);
+		return new Card(title, null, subtitle, formatValue(displayTotal, compact), coinColor(), 0, rows, false);
 	}
 
 	private static @Nullable Card buildContainerCard(ChestMenu menu, String title, UiTheme theme, boolean compact) {
@@ -401,24 +434,26 @@ public final class EstimatedValueOverlay {
 		double total = 0.0;
 		Map<String, Double> grouped = new LinkedHashMap<>();
 		Map<String, Integer> counts = new LinkedHashMap<>();
+		Map<String, Integer> colors = new LinkedHashMap<>();
 
 		for (int i = 0; i < containerSize; i++) {
 			Slot slot = menu.getSlot(i);
 			if (slot.container instanceof Inventory) {
 				continue;
 			}
-			total += accumulateSlotValue(slot.getItem(), grouped, counts);
+			total += accumulateSlotValue(slot.getItem(), grouped, counts, colors);
 		}
 		if (total <= 0.0 || grouped.isEmpty()) {
 			return null;
 		}
-		List<CardRow> rows = topGroupedRows(grouped, counts, theme, compact, 8);
-		return new Card(title.isEmpty() ? "Container" : title, "Container Value", formatValue(total, compact), coinColor(), rows, false);
+		List<CardRow> rows = topGroupedRows(grouped, counts, colors, theme, compact, 8);
+		return new Card(title.isEmpty() ? "Container" : title, null, "Container Value", formatValue(total, compact), coinColor(), 0, rows, false);
 	}
 
 	private static List<CardRow> topGroupedRows(
 		Map<String, Double> grouped,
 		Map<String, Integer> counts,
+		Map<String, Integer> colors,
 		UiTheme theme,
 		boolean compact,
 		int maxItems
@@ -432,7 +467,9 @@ public final class EstimatedValueOverlay {
 			double val = sorted.get(i).getValue();
 			int qty = counts.getOrDefault(name, 1);
 			String label = qty > 1 ? name + " ×" + qty : name;
-			rows.add(new CardRow(label, formatValue(val, compact), theme.text(), coinColor(), false, false));
+			int c = colors.getOrDefault(name, 0);
+			int labelColor = c != 0 ? adaptColor(c, theme) : theme.text();
+			rows.add(new CardRow(label, formatValue(val, compact), labelColor, coinColor(), false, false));
 		}
 		if (sorted.size() > limit) {
 			rows.add(new CardRow("+" + (sorted.size() - limit) + " more items", "", theme.muted(), theme.muted(), true, false));
@@ -463,7 +500,7 @@ public final class EstimatedValueOverlay {
 						double val = stackValue(stack);
 						if (val > 0.0) {
 							yourItemsTotal += val;
-							yourItems.add(new NamedValue(itemLabel(stack), val));
+							yourItems.add(new NamedValue(itemLabel(stack), val, stackColor(stack)));
 						}
 					}
 				}
@@ -477,7 +514,7 @@ public final class EstimatedValueOverlay {
 						double val = stackValue(stack);
 						if (val > 0.0) {
 							theirItemsTotal += val;
-							theirItems.add(new NamedValue(itemLabel(stack), val));
+							theirItems.add(new NamedValue(itemLabel(stack), val, stackColor(stack)));
 						}
 					}
 				}
@@ -566,7 +603,7 @@ public final class EstimatedValueOverlay {
 				if (count > 0 && unit.isPresent() && unit.getAsDouble() > 0.0) {
 					double val = unit.getAsDouble() * count;
 					lootValue += val;
-					lootItems.add(new NamedValue(name, val));
+					lootItems.add(new NamedValue(name, val, 0xFFFFAA00));
 				}
 				continue;
 			}
@@ -578,7 +615,7 @@ public final class EstimatedValueOverlay {
 			}
 			if (val > 0.0) {
 				lootValue += val;
-				lootItems.add(new NamedValue(itemLabel(stack), val));
+				lootItems.add(new NamedValue(itemLabel(stack), val, stackColor(stack)));
 			}
 		}
 
@@ -721,12 +758,15 @@ public final class EstimatedValueOverlay {
 		UiOpacity.reset();
 
 		// Measure ideal width clamped to available margin.
-		int headerW = UiText.width(font, Component.literal(card.title()), UiText.Size.BOLD)
+		int titleMeasureW = card.styledTitle() != null
+			? font.width(card.styledTitle())
+			: measureLabel(font, card.title(), UiText.Size.BOLD);
+		int headerW = titleMeasureW
 			+ (card.headerRight().isEmpty() ? 0 : 12 + UiText.width(font, Component.literal(card.headerRight()), UiText.Size.BOLD));
 		int neededW = headerW;
 		for (CardRow row : card.rows()) {
 			UiText.Size size = row.child() ? UiText.Size.SMALL : UiText.Size.BODY;
-			int lw = UiText.width(font, Component.literal(row.left()), size);
+			int lw = measureLabel(font, row.left(), size);
 			int rw = row.right().isEmpty() ? 0 : 10 + UiText.width(font, Component.literal(row.right()), size);
 			neededW = Math.max(neededW, lw + rw);
 		}
@@ -788,7 +828,7 @@ public final class EstimatedValueOverlay {
 		}
 
 		// Compute card height from header + subtitle + rows.
-		int headerHeight = 13 + (card.subtitle() != null ? 10 : 0);
+		int headerHeight = 14 + (card.subtitle() != null ? 10 : 0);
 		int rowsHeight = card.rows().isEmpty() ? 0 : DIVIDER_GAP;
 		for (CardRow row : card.rows()) {
 			if (row.dividerBefore()) {
@@ -799,26 +839,40 @@ public final class EstimatedValueOverlay {
 		int panelHeight = PAD_Y * 2 + headerHeight + rowsHeight;
 		panelY = Math.clamp(panelY, MARGIN, Math.max(MARGIN, screen.height - panelHeight - MARGIN));
 
+		// Tint border & top accent bar with the item's rarity (or profit/loss) color so the card feels tied to the real item.
+		int borderColor = card.accentBorderColor() != 0
+			? UiTheme.mix(theme.border(), adaptColor(card.accentBorderColor(), theme), UiTheme.dark() ? 0.50F : 0.45F)
+			: theme.border();
+
 		// Draw card on a fresh stratum so it renders crisply above slots without O(N^2) render state overlap.
 		context.nextStratum();
 		UiShapes.shadow(context, panelX, panelY, panelWidth, panelHeight, 10, 10, theme.shadow());
-		UiShapes.borderedRect(context, panelX, panelY, panelWidth, panelHeight, 10, theme.panel(), theme.border());
+		UiShapes.borderedRect(context, panelX, panelY, panelWidth, panelHeight, 10, theme.panel(), borderColor);
+		if (card.accentBorderColor() != 0) {
+			int barColor = UiTheme.fade(adaptColor(card.accentBorderColor(), theme), UiTheme.dark() ? 0.85F : 0.75F);
+			UiShapes.roundedRect(context, panelX + PAD_X, panelY + 1, panelWidth - PAD_X * 2, 2, 1, barColor);
+		}
 
 		int innerLeft = panelX + PAD_X;
 		int innerRight = panelX + panelWidth - PAD_X;
 		int innerWidth = innerRight - innerLeft;
 		int y = panelY + PAD_Y;
 
-		// Header: Title on left, total/profit on right.
+		// Header: Styled Minecraft title (preserves rarity colors + stars/symbols) on left, total/profit on right.
 		int rightW = 0;
 		if (!card.headerRight().isEmpty()) {
 			Component rightComp = Component.literal(card.headerRight());
 			rightW = UiText.width(font, rightComp, UiText.Size.BOLD);
 			UiText.drawCentered(context, font, rightComp, UiText.Size.BOLD, innerRight - rightW, y + 6, card.headerRightColor());
 		}
-		String fittedTitle = ellipsize(font, card.title(), UiText.Size.BOLD, Math.max(24, innerWidth - rightW - (rightW > 0 ? 8 : 0)));
-		UiText.drawCentered(context, font, Component.literal(fittedTitle), UiText.Size.BOLD, innerLeft, y + 6, theme.text());
-		y += 13;
+		int titleAvailW = Math.max(24, innerWidth - rightW - (rightW > 0 ? 8 : 0));
+		if (card.styledTitle() != null) {
+			FormattedCharSequence clipped = clipStyledComponent(font, card.styledTitle(), titleAvailW);
+			context.text(font, clipped, innerLeft, y + 2, UiOpacity.apply(theme.text()), UiTheme.dark());
+		} else {
+			drawLabel(context, font, card.title(), UiText.Size.BOLD, innerLeft, y + 6, titleAvailW, theme.text());
+		}
+		y += 14;
 
 		if (card.subtitle() != null) {
 			String fittedSub = ellipsize(font, card.subtitle(), UiText.Size.SMALL, innerWidth);
@@ -845,11 +899,82 @@ public final class EstimatedValueOverlay {
 					rw = UiText.width(font, rc, size);
 					UiText.drawCentered(context, font, rc, size, innerRight - rw, y + rowH / 2, row.rightColor());
 				}
-				String fittedLeft = ellipsize(font, row.left(), size, Math.max(20, innerWidth - rw - (rw > 0 ? 8 : 0)));
-				UiText.drawCentered(context, font, Component.literal(fittedLeft), size, innerLeft, y + rowH / 2, row.leftColor());
+				int leftAvailW = Math.max(20, innerWidth - rw - (rw > 0 ? 8 : 0));
+				drawLabel(context, font, row.left(), size, innerLeft, y + rowH / 2, leftAvailW, row.leftColor());
 				y += rowH;
 			}
 		}
+	}
+
+	/**
+	 * Draws a row label with {@link UiText}, automatically falling back to Minecraft's bitmap font when the label
+	 * contains SkyBlock Unicode symbols (stars, runes, etc.) that the custom UI font doesn't include.
+	 */
+	private static void drawLabel(
+		GuiGraphicsExtractor context,
+		Font font,
+		String text,
+		UiText.Size size,
+		int x,
+		int centerY,
+		int maxWidth,
+		int color
+	) {
+		if (!needsMinecraftFont(text)) {
+			String fitted = ellipsize(font, text, size, maxWidth);
+			UiText.drawCentered(context, font, Component.literal(fitted), size, x, centerY, color);
+			return;
+		}
+		float scale = size == UiText.Size.SMALL ? 0.82F : 0.92F;
+		int scaledMax = Math.max(12, Math.round(maxWidth / scale));
+		String fitted = ellipsizeMc(font, text, scaledMax);
+		int drawY = Math.round(centerY - (7.0F * scale) / 2.0F);
+		if (scale == 1.0F) {
+			context.text(font, fitted, x, drawY, UiOpacity.apply(color), UiTheme.dark());
+			return;
+		}
+		context.pose().pushMatrix();
+		context.pose().translate(x, drawY);
+		context.pose().scale(scale, scale);
+		context.text(font, fitted, 0, 0, UiOpacity.apply(color), UiTheme.dark());
+		context.pose().popMatrix();
+	}
+
+	private static int measureLabel(Font font, String text, UiText.Size size) {
+		if (!needsMinecraftFont(text)) {
+			return UiText.width(font, Component.literal(text), size);
+		}
+		float scale = size == UiText.Size.SMALL ? 0.82F : size == UiText.Size.BOLD ? 1.0F : 0.92F;
+		return Math.round(font.width(text) * scale);
+	}
+
+	private static boolean needsMinecraftFont(String text) {
+		for (int i = 0; i < text.length(); i++) {
+			char c = text.charAt(i);
+			if (c > 0x00FF && c != '…' && c != '×' && c != '·' && c != '–' && c != '—') {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static FormattedCharSequence clipStyledComponent(Font font, Component component, int maxWidth) {
+		if (font.width(component) <= maxWidth) {
+			return component.getVisualOrderText();
+		}
+		int ellipsisW = font.width("...");
+		FormattedText clipped = font.substrByWidth(component, Math.max(8, maxWidth - ellipsisW));
+		FormattedText withEllipsis = FormattedText.composite(clipped, Component.literal("...").withStyle(Style.EMPTY.withColor(ChatFormatting.GRAY)));
+		return net.minecraft.locale.Language.getInstance().getVisualOrder(withEllipsis);
+	}
+
+	private static String ellipsizeMc(Font font, String text, int maxWidth) {
+		if (font.width(text) <= maxWidth) {
+			return text;
+		}
+		String ellipsis = "...";
+		int ellipsisW = font.width(ellipsis);
+		return font.plainSubstrByWidth(text, Math.max(8, maxWidth - ellipsisW)) + ellipsis;
 	}
 
 	// ---- Utility helpers -----------------------------------------------------------------------
@@ -867,7 +992,12 @@ public final class EstimatedValueOverlay {
 		return ItemStack.EMPTY;
 	}
 
-	private static double accumulateSlotValue(ItemStack stack, Map<String, Double> grouped, Map<String, Integer> counts) {
+	private static double accumulateSlotValue(
+		ItemStack stack,
+		Map<String, Double> grouped,
+		Map<String, Integer> counts,
+		Map<String, Integer> colors
+	) {
 		double val = stackValue(stack);
 		if (val <= 0.0) {
 			return 0.0;
@@ -875,7 +1005,40 @@ public final class EstimatedValueOverlay {
 		String label = itemLabel(stack);
 		grouped.merge(label, val, Double::sum);
 		counts.merge(label, Math.max(1, stack.getCount()), Integer::sum);
+		colors.putIfAbsent(label, stackColor(stack));
 		return val;
+	}
+
+	private static int stackColor(ItemStack stack) {
+		Rarity rarity = Rarity.fromLore(SkyblockItem.lore(stack));
+		if (rarity == null) {
+			return 0;
+		}
+		return switch (rarity) {
+			case RARE -> 0xFF7BA7FF;
+			case EPIC -> 0xFFC084FC;
+			default -> rarity.color();
+		};
+	}
+
+	/** Adapts a vivid SkyBlock dark-background color so it stays crisp and legible on Light mode too. */
+	private static int adaptColor(int argb, UiTheme theme) {
+		if (argb == 0) {
+			return theme.text();
+		}
+		if (UiTheme.dark()) {
+			return argb;
+		}
+		return UiTheme.mix(argb, 0xFF1A1E1C, 0.36F);
+	}
+
+	/** Slightly softens child-row SkyBlock colors so parent headers stay visually dominant. */
+	private static int adaptChildColor(int argb, UiTheme theme) {
+		if (argb == 0) {
+			return theme.textSecondary();
+		}
+		int base = adaptColor(argb, theme);
+		return UiTheme.mix(base, theme.textSecondary(), 0.22F);
 	}
 
 	private static double stackValue(ItemStack stack) {

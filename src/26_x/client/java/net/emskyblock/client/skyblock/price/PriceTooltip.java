@@ -390,6 +390,8 @@ public final class PriceTooltip {
 			: String.format(Locale.US, "%.2f", value);
 		if (formatted.endsWith(".00")) {
 			formatted = formatted.substring(0, formatted.length() - 3);
+		} else if (formatted.endsWith(".0")) {
+			formatted = formatted.substring(0, formatted.length() - 2);
 		} else if (formatted.endsWith("0") && formatted.indexOf('.') >= 0) {
 			formatted = formatted.substring(0, formatted.length() - 1);
 		}

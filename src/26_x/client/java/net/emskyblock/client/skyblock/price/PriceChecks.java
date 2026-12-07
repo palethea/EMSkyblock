@@ -29,6 +29,7 @@ public final class PriceChecks {
 			checkEquals("1,250 coins", PriceTooltip.formatCoins(1250.0, false), "exact formatting");
 			checkEquals("4.5 coins", PriceTooltip.formatCoins(4.5, false), "small fractional formatting");
 			checkEquals("1.25M coins", PriceTooltip.formatCoins(1_250_000.0, true), "compact millions");
+			checkEquals("510M coins", PriceTooltip.formatCoins(510_000_000.0, true), "compact whole hundreds of millions without trailing dot");
 			checkEquals("+1.5M", PriceTooltip.formatSignedCompact(1_500_000.0), "positive signed compact");
 			checkEquals("-250k", PriceTooltip.formatSignedCompact(-250_000.0), "negative signed compact");
 			checkEquals("28,183", String.format(java.util.Locale.US, "%,d", PriceTooltip.parseSackCount(List.of("Mining Sack", "Stored: 28,183/60.5k"))), "standard sack stored count");
