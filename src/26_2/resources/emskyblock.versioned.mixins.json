@@ -1,6 +1,7 @@
 {
 	"required": true,
 	"package": "net.emskyblock.client.versioned.mixin",
+	"plugin": "net.emskyblock.client.debug.DevMixinPlugin",
 	"compatibilityLevel": "JAVA_21",
 	"client": [
 		"BackgroundWindowMixin",

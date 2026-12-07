@@ -44,7 +44,7 @@ Build with Java 25:
 
 This writes `build/libs/EMSkyblock-26.3.jar`. Use `-PmcVersion=26.2` for the 26.2 jar.
 
-Dev checks: `./gradlew runClient -PmcVersion=26.3 -PemskyblockChecks=true` creates a test world in the background, checks the mod against the real game and quits. The log ends with `EMSkyblock checks: <passed> passed, <failed> failed`. `-PemskyblockUiSnapshot=true` screenshots the menus into `run/<mc>-ui/screenshots` instead.
+Dev checks: `./gradlew runClient -PmcVersion=26.3 -PemskyblockChecks=true` creates a test world in the background, checks the mod against the real game and quits. The log ends with `EMSkyblock checks: <passed> passed, <failed> failed`. `-PemskyblockUiSnapshot=true` screenshots the menus into `run/<mc>-ui/screenshots` instead. Add `-PemskyblockWithEmutils=<path to an EMUtils jar>` to the dev checks to run them with EMUtils installed, to catch clashes between the two mods.
 
 ## License
 
