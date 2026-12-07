@@ -41,3 +41,6 @@ Thumbs.db
 
 # Build, test and release scripts: a clone of the private EMSkyblock-scripts repo, if one is made
 /scripts/
+
+# Local reference: clones of other SkyBlock mods, never committed
+/examples/
