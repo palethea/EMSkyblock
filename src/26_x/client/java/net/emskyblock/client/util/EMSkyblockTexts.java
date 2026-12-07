@@ -66,6 +66,30 @@ public final class EMSkyblockTexts {
 	public static final String UI_SEARCH = "emskyblock.ui.search";
 	public static final String UI_TAGLINE = "emskyblock.ui.tagline";
 	public static final String KEY_OPEN_SETTINGS = "key.emskyblock.open_settings";
+	public static final String HUD_INFO_TITLE = "emskyblock.hud.info";
+	public static final String HUD_INFO_DESC = "emskyblock.hud.info.desc";
+	public static final String HUD_INFO_ISLAND = "emskyblock.hud.info.island";
+	public static final String HUD_INFO_AREA = "emskyblock.hud.info.area";
+	public static final String HUD_INFO_PURSE = "emskyblock.hud.info.purse";
+	public static final String HUD_INFO_BITS = "emskyblock.hud.info.bits";
+	public static final String OPTION_INFO_ISLAND = "emskyblock.option.info_hud.island";
+	public static final String OPTION_INFO_AREA = "emskyblock.option.info_hud.area";
+	public static final String OPTION_INFO_PURSE = "emskyblock.option.info_hud.purse";
+	public static final String OPTION_INFO_BITS = "emskyblock.option.info_hud.bits";
+	public static final String FEATURE_HUD_LAYOUT = "emskyblock.feature.hud_layout";
+	public static final String FEATURE_HUD_LAYOUT_DESC = "emskyblock.feature.hud_layout.desc";
+	public static final String UI_HUD_EDITOR_TITLE = "emskyblock.ui.hud_editor.title";
+	public static final String UI_HUD_EDITOR_HINT = "emskyblock.ui.hud_editor.hint";
+	public static final String UI_HUD_EDITOR_RESET_ALL = "emskyblock.ui.hud_editor.reset_all";
+	public static final String UI_HUD_EDITOR_SAVE = "emskyblock.ui.hud_editor.save";
+	public static final String UI_HUD_EDITOR_SIZE = "emskyblock.ui.hud_editor.size";
+	public static final String UI_HUD_EDITOR_OPACITY = "emskyblock.ui.hud_editor.opacity";
+	public static final String UI_HUD_EDITOR_RESET = "emskyblock.ui.hud_editor.reset";
+	public static final String UI_HUD_EDITOR_SHOW = "emskyblock.ui.hud_editor.show";
+	public static final String UI_HUD_EDITOR_SHOW_HIDDEN = "emskyblock.ui.hud_editor.show_hidden";
+	public static final String UI_HUD_EDITOR_SHOW_ALL = "emskyblock.ui.hud_editor.show_all";
+	public static final String UI_HUD_EDITOR_HIDE_ALL = "emskyblock.ui.hud_editor.hide_all";
+	public static final String KEY_OPEN_HUD_EDITOR = "key.emskyblock.open_hud_editor";
 
 	private EMSkyblockTexts() {
 	}

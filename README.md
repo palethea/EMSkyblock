@@ -17,6 +17,10 @@ Requirements: [Fabric Loader](https://fabricmc.net/) 0.19.3 or newer, [Fabric AP
 
 `/emsb info` shows where EMSkyblock thinks you are (SkyBlock or not, the island, area, purse and bits) and what the item in your hand is and costs.
 
+## HUD
+
+EMSkyblock's HUD elements (so far **SkyBlock Info**: island, area, purse and bits) can be moved, resized and faded in the **HUD Layout** editor: open it from its card in the settings, with `/emsb hud`, or with a key you set. Drag to move, hold Ctrl to snap, use the corner handle or the Size slider to resize, and Save.
+
 ## Online data
 
 Once you join SkyBlock, EMSkyblock downloads:

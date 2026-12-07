@@ -9,8 +9,10 @@ import java.util.function.Function;
 import net.emskyblock.client.EMSkyblockClient;
 import net.emskyblock.client.config.EMSkyblockConfig;
 import net.emskyblock.client.gui.ui.UiFontFamily;
+import net.emskyblock.client.hud.HudLayout;
 import net.emskyblock.client.gui.ui.UiMotion;
 import net.emskyblock.client.util.EMSkyblockTexts;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
 /** The settings rows of each {@link HubCategory}, and how to reset them. */
@@ -21,6 +23,7 @@ public final class HubSettingsRegistry {
 	);
 
 	static {
+		ROWS.put(HubCategory.INFO_HUD, HubSettingsRegistry::infoHudRows);
 		ROWS.put(HubCategory.MENUS, HubSettingsRegistry::menuRows);
 	}
 
@@ -38,6 +41,7 @@ public final class HubSettingsRegistry {
 		return () -> {
 			EMSkyblockConfig config = config();
 			switch (category) {
+				case INFO_HUD -> config.resetInfoHud();
 				case MENUS -> config.resetMenuSettings();
 			}
 			refresh.run();
@@ -46,6 +50,18 @@ public final class HubSettingsRegistry {
 
 	private static EMSkyblockConfig config() {
 		return EMSkyblockClient.config();
+	}
+
+	/** Which lines the SkyBlock Info HUD element shows. */
+	private static List<HubSettingRow> infoHudRows(Runnable refresh) {
+		EMSkyblockConfig config = config();
+		List<HubSettingRow> rows = new ArrayList<>();
+		rows.add(new HubSettingRow.Toggle(EMSkyblockTexts.OPTION_INFO_ISLAND, config::infoHudIsland, config::setInfoHudIsland));
+		rows.add(new HubSettingRow.Toggle(EMSkyblockTexts.OPTION_INFO_AREA, config::infoHudArea, config::setInfoHudArea));
+		rows.add(new HubSettingRow.Toggle(EMSkyblockTexts.OPTION_INFO_PURSE, config::infoHudPurse, config::setInfoHudPurse));
+		rows.add(new HubSettingRow.Toggle(EMSkyblockTexts.OPTION_INFO_BITS, config::infoHudBits, config::setInfoHudBits));
+		rows.add(new HubSettingRow.Action(Component.translatable(EMSkyblockTexts.FEATURE_HUD_LAYOUT), () -> HudLayout.openEditor(Minecraft.getInstance()), true));
+		return rows;
 	}
 
 	/** How the menus look: theme, accent, fonts, layout and effects. */

@@ -4,6 +4,8 @@ import java.util.Locale;
 import net.emskyblock.client.EMSkyblockClient;
 import net.emskyblock.client.gui.settings.KeybindsScreen;
 import net.emskyblock.client.gui.settings.SettingsScreen;
+import net.emskyblock.client.hud.HudLayout;
+import net.emskyblock.client.hud.editor.HudEditorScreen;
 import net.emskyblock.client.versioned.VersionedScreens;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -77,6 +79,25 @@ public final class UiSnapshot {
 				next();
 			}
 			case 11 -> capture(client, "keybinds");
+			case 12 -> {
+				client.gui.setScreen(null);
+				HudLayout.openEditor(client);
+				next();
+			}
+			case 13 -> capture(client, "hud layout editor");
+			case 14 -> {
+				if (VersionedScreens.screen(client) instanceof HudEditorScreen editor) {
+					editor.selectFirstForSnapshot();
+				}
+				next();
+			}
+			case 15 -> capture(client, "hud layout editor, element selected");
+			case 16 -> {
+				if (VersionedScreens.screen(client) != null) {
+					VersionedScreens.screen(client).onClose();
+				}
+				next();
+			}
 			default -> {
 				EMSkyblockClient.LOGGER.info("EMSkyblock UI snapshots done.");
 				client.stop();

@@ -3,6 +3,7 @@ package net.emskyblock.client.command;
 import com.mojang.brigadier.context.CommandContext;
 import java.util.Locale;
 import net.emskyblock.client.EMSkyblockClient;
+import net.emskyblock.client.hud.HudLayout;
 import net.emskyblock.client.skyblock.SkyblockLocation;
 import net.emskyblock.client.skyblock.item.SkyblockItem;
 import net.emskyblock.client.skyblock.price.Prices;
@@ -18,10 +19,11 @@ import net.minecraft.world.item.ItemStack;
 
 /**
  * {@code /emskyblock} and its short form {@code /emsb} open the settings screen; {@code /emsb info} shows what
- * EMSkyblock knows about where the player is.
+ * EMSkyblock knows about where the player is, and {@code /emsb hud} opens the HUD Layout editor.
  */
 public final class EMSkyblockCommand {
 	private static boolean openPending;
+	private static boolean openHudPending;
 
 	private EMSkyblockCommand() {
 	}
@@ -31,7 +33,11 @@ public final class EMSkyblockCommand {
 			for (String name : new String[] {"emskyblock", "emsb"}) {
 				dispatcher.register(VersionedFabric.literal(name)
 					.executes(EMSkyblockCommand::open)
-					.then(VersionedFabric.literal("info").executes(EMSkyblockCommand::info)));
+					.then(VersionedFabric.literal("info").executes(EMSkyblockCommand::info))
+					.then(VersionedFabric.literal("hud").executes(context -> {
+						openHudPending = true;
+						return 1;
+					})));
 			}
 		});
 	}
@@ -92,6 +98,10 @@ public final class EMSkyblockCommand {
 		if (openPending) {
 			openPending = false;
 			EMSkyblockClient.openSettings(client);
+		}
+		if (openHudPending) {
+			openHudPending = false;
+			HudLayout.openEditor(client);
 		}
 	}
 }

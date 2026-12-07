@@ -8,6 +8,7 @@ import net.emskyblock.client.EMSkyblockClient;
 import net.emskyblock.client.mixin.CreateWorldScreenInvoker;
 import net.emskyblock.client.versioned.VersionedScreens;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
 
 /**
@@ -69,6 +70,12 @@ public final class DevChecks {
 
 	public static void checkEquals(Object expected, Object actual, String what) {
 		check(java.util.Objects.equals(expected, actual), what + " (expected " + expected + ", got " + actual + ")");
+	}
+
+	/** Saves a screenshot into the run's screenshots folder, named {@code check-<name>.png}, to look at afterwards. */
+	public static void screenshot(Minecraft client, String name) {
+		Screenshot.grab(client.gameDirectory, "check-" + name + ".png", client.gameRenderer.mainRenderTarget(), 1, message -> {
+		});
 	}
 
 	/** Runs a command as the player, who may use commands in the check world. */

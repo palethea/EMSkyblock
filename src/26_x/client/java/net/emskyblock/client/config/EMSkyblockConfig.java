@@ -8,6 +8,8 @@ import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import net.emskyblock.client.EMSkyblockClient;
 import net.emskyblock.client.gui.ui.UiCodeFont;
 import net.emskyblock.client.gui.ui.UiFontFamily;
@@ -56,6 +58,19 @@ public final class EMSkyblockConfig {
 	private @Nullable String uiLastGroup;
 	private @Nullable Integer uiLastScroll;
 	private @Nullable String uiLastSheet;
+
+	// ---- HUD ------------------------------------------------------------------------------------
+	/** Where each HUD element is, by its config key; elements without an entry use their defaults. */
+	private Map<String, HudLayoutEntry> hudLayout = new LinkedHashMap<>();
+	private Boolean infoHud = Boolean.TRUE;
+	private Boolean infoHudIsland = Boolean.TRUE;
+	private Boolean infoHudArea = Boolean.TRUE;
+	private Boolean infoHudPurse = Boolean.TRUE;
+	private Boolean infoHudBits = Boolean.TRUE;
+
+	/** A HUD element's saved position, size and background opacity; any part may be missing. */
+	public record HudLayoutEntry(@Nullable Integer x, @Nullable Integer y, @Nullable Integer scale, @Nullable Integer opacity) {
+	}
 
 	public static Path configFile() {
 		return FabricLoader.getInstance().getConfigDir().resolve("emskyblock").resolve("config.json");
@@ -294,6 +309,76 @@ public final class EMSkyblockConfig {
 		uiLastGroup = group;
 		uiLastScroll = Math.max(0, scroll);
 		uiLastSheet = sheet;
+		save();
+	}
+
+	// ---- HUD ------------------------------------------------------------------------------------
+
+	/** The saved HUD layout by element config key; don't change it, use {@link #setHudLayout}. */
+	public Map<String, HudLayoutEntry> hudLayout() {
+		if (hudLayout == null) {
+			hudLayout = new LinkedHashMap<>();
+		}
+		return hudLayout;
+	}
+
+	public void setHudLayout(String key, int x, int y, int scale, int opacity) {
+		hudLayout().put(key, new HudLayoutEntry(x, y, scale, opacity));
+		save();
+	}
+
+	/** The SkyBlock Info HUD element: island, area, purse and bits. */
+	public boolean infoHud() {
+		return infoHud == null || infoHud;
+	}
+
+	public void setInfoHud(boolean on) {
+		infoHud = on;
+		save();
+	}
+
+	public boolean infoHudIsland() {
+		return infoHudIsland == null || infoHudIsland;
+	}
+
+	public void setInfoHudIsland(boolean on) {
+		infoHudIsland = on;
+		save();
+	}
+
+	public boolean infoHudArea() {
+		return infoHudArea == null || infoHudArea;
+	}
+
+	public void setInfoHudArea(boolean on) {
+		infoHudArea = on;
+		save();
+	}
+
+	public boolean infoHudPurse() {
+		return infoHudPurse == null || infoHudPurse;
+	}
+
+	public void setInfoHudPurse(boolean on) {
+		infoHudPurse = on;
+		save();
+	}
+
+	public boolean infoHudBits() {
+		return infoHudBits == null || infoHudBits;
+	}
+
+	public void setInfoHudBits(boolean on) {
+		infoHudBits = on;
+		save();
+	}
+
+	public void resetInfoHud() {
+		infoHud = Boolean.TRUE;
+		infoHudIsland = Boolean.TRUE;
+		infoHudArea = Boolean.TRUE;
+		infoHudPurse = Boolean.TRUE;
+		infoHudBits = Boolean.TRUE;
 		save();
 	}
 
